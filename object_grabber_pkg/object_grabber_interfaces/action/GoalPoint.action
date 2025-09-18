@@ -1,0 +1,10 @@
+# Goal
+geometry_msgs/PointStamped target_point
+
+---
+# Result
+bool success
+
+---
+# Feedback
+geometry_msgs/PointStamped current_position

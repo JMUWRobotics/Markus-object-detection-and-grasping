@@ -1,0 +1,64 @@
+\babel@toc {ngerman}{}\relax 
+\babel@toc {ngerman}{}\relax 
+\contentsline {chapter}{\numberline {1}Einleitung}{1}{chapter.1}%
+\contentsline {chapter}{\numberline {2}Theoretische Grundlagen}{3}{chapter.2}%
+\contentsline {section}{\numberline {2.1}Objekterkennung und Objektlokalisierung}{3}{section.2.1}%
+\contentsline {subsection}{\numberline {2.1.1}Convolutional Neural Networks}{3}{subsection.2.1.1}%
+\contentsline {subsection}{\numberline {2.1.2}Pinhole Camera Model}{4}{subsection.2.1.2}%
+\contentsline {subsection}{\numberline {2.1.3}Stereo-Kamera Modell}{5}{subsection.2.1.3}%
+\contentsline {subsection}{\numberline {2.1.4}Clustering: DBSCAN}{6}{subsection.2.1.4}%
+\contentsline {section}{\numberline {2.2}Navigation}{7}{section.2.2}%
+\contentsline {subsection}{\numberline {2.2.1}Mapping: Pose Graph SLAM}{7}{subsection.2.2.1}%
+\contentsline {subsection}{\numberline {2.2.2}Lokalisierung: Adaptive Monte Carlo Localization (AMCL)}{8}{subsection.2.2.2}%
+\contentsline {subsection}{\numberline {2.2.3}Dijkstra}{9}{subsection.2.2.3}%
+\contentsline {subsection}{\numberline {2.2.4}Fast Marching Method (FMM)}{10}{subsection.2.2.4}%
+\contentsline {subsection}{\numberline {2.2.5}Dynamic Window Approach (DWA)}{10}{subsection.2.2.5}%
+\contentsline {section}{\numberline {2.3}Greifplanung}{11}{section.2.3}%
+\contentsline {subsection}{\numberline {2.3.1}Inverse Kinematics}{11}{subsection.2.3.1}%
+\contentsline {chapter}{\numberline {3}Roboterplattform und Softwarearchitektur}{13}{chapter.3}%
+\contentsline {section}{\numberline {3.1}ROS2}{13}{section.3.1}%
+\contentsline {section}{\numberline {3.2}Markus: Stretch 3}{13}{section.3.2}%
+\contentsline {subsection}{\numberline {3.2.1}Systembeschreibung}{13}{subsection.3.2.1}%
+\contentsline {subsubsection}{Intel RealSense Depth Camera D435if}{16}{section*.8}%
+\contentsline {subsubsection}{RPLIDAR A1 Laserscanner}{16}{section*.12}%
+\contentsline {subsection}{\numberline {3.2.2}Software-Architektur}{17}{subsection.3.2.2}%
+\contentsline {subsubsection}{Node: stretch\_driver}{17}{section*.15}%
+\contentsline {paragraph}{Betriebsmodi}{18}{section*.16}%
+\contentsline {paragraph}{Zusätzliche Services}{20}{section*.17}%
+\contentsline {subsubsection}{Launch-Datei: stretch\_driver.launch.py}{20}{section*.18}%
+\contentsline {subsubsection}{Launch-Datei: d435i\_basic\_launch.py}{21}{section*.19}%
+\contentsline {subsubsection}{Launch\_Datei: rplidar.launch.py}{21}{section*.20}%
+\contentsline {section}{\numberline {3.3}YOLOv11}{22}{section.3.3}%
+\contentsline {section}{\numberline {3.4}scikit-learn DBSCAN}{22}{section.3.4}%
+\contentsline {section}{\numberline {3.5}slam\_toolbox}{22}{section.3.5}%
+\contentsline {subsubsection}{Launch-Datei: offline\_mapping.launch.py}{23}{section*.21}%
+\contentsline {section}{\numberline {3.6}Nav2}{23}{section.3.6}%
+\contentsline {subsubsection}{Node: lifecycle\_manager}{23}{section*.22}%
+\contentsline {subsubsection}{Node: map\_server}{24}{section*.23}%
+\contentsline {subsubsection}{Node: amcl}{24}{section*.24}%
+\contentsline {subsubsection}{Node: costmap\_filter\_info\_server}{24}{section*.25}%
+\contentsline {subsubsection}{Node: planner\_server}{24}{section*.26}%
+\contentsline {subsubsection}{Node: controller\_server}{25}{section*.27}%
+\contentsline {subsubsection}{Node: behavior\_server}{26}{section*.28}%
+\contentsline {subsubsection}{Node: bt\_navigator}{26}{section*.29}%
+\contentsline {section}{\numberline {3.7}IKPy}{28}{section.3.7}%
+\contentsline {chapter}{\numberline {4}Implementierung}{29}{chapter.4}%
+\contentsline {section}{\numberline {4.1}Das ROS2-Paket \texttt {object\_grabber\_pkg}}{29}{section.4.1}%
+\contentsline {subsection}{\numberline {4.1.1}control\_msgs.py}{29}{subsection.4.1.1}%
+\contentsline {subsection}{\numberline {4.1.2}Node: object\_detection\_node}{30}{subsection.4.1.2}%
+\contentsline {subsection}{\numberline {4.1.3}Node: object\_grabber\_node}{33}{subsection.4.1.3}%
+\contentsline {subsection}{\numberline {4.1.4}Node: object\_planner\_node}{34}{subsection.4.1.4}%
+\contentsline {subsection}{\numberline {4.1.5}launch file: object\_grabbing\_launch.py}{35}{subsection.4.1.5}%
+\contentsline {chapter}{\numberline {5}Evaluation}{37}{chapter.5}%
+\contentsline {section}{\numberline {5.1}Testumgebung}{37}{section.5.1}%
+\contentsline {section}{\numberline {5.2}Versuche}{37}{section.5.2}%
+\contentsline {subsection}{\numberline {5.2.1}Versuch 1: Lokalisierung aus verschiedenen Posen}{38}{subsection.5.2.1}%
+\contentsline {subsubsection}{Ergebnisse}{38}{section*.34}%
+\contentsline {subsubsection}{Diskussion der Ergebnisse}{39}{section*.38}%
+\contentsline {subsection}{\numberline {5.2.2}Versuch 2: Greifvorgang eines Objekts auf dem Tisch}{40}{subsection.5.2.2}%
+\contentsline {subsubsection}{Ergebnisse}{41}{section*.41}%
+\contentsline {subsubsection}{Diskussion der Ergebnisse}{41}{section*.43}%
+\contentsline {subsection}{\numberline {5.2.3}Versuch 3: Vollständiger Ablauf des Greifvorgangs mit Lokalisierung, Navigation und Greifen}{42}{subsection.5.2.3}%
+\contentsline {subsubsection}{Ergebnisse}{43}{section*.45}%
+\contentsline {subsubsection}{Diskussion der Ergebnisse}{43}{section*.47}%
+\contentsline {chapter}{\numberline {6}Fazit und Ausblick}{45}{chapter.6}%

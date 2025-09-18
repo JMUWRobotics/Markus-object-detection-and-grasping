@@ -1,0 +1,2047 @@
+%   class options:
+% - select either [german] or [english]
+% - select the type of thesis from:
+%   [bachelor, master, generic]
+%   (in case of generic, use \type{} to specify it)
+% - use option "alpha" for abbreviated citation (instead of numbers)
+% - option "draft" is available, too
+% - use options "utf8" or "latin1" to select inputencoding
+\documentclass[german, bachelor, utf8]{base/thesis_telematics}
+
+% \usepackage{units}    % useful for settings units:              \unit[23]{m}
+\usepackage{nicefrac} % for setting fractions esp. within text: \nicefrac{km}{h}
+
+\usepackage{algorithm, algorithmic}  % for pseudo code (cf. documentation)
+\usepackage{tikz}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xurl}
+\usepackage{makecell} % in die Präambel
+
+
+\usepackage{siunitx}
+\sisetup{locale = DE}
+
+
+\usetikzlibrary{arrows.meta, calc, intersections}
+
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{document}
+
+\title{Objekterkennung und Echtzeit-Greifplanung für Alltagsobjekte: Realisierung auf dem mobilen Manipulator Stretch 3}
+\author{Jakob Thomas Bartenstein}
+\email{jakob.bartenstein@stud-mail.uni-wuerzburg.de}
+\firstSupervisor{Prof.\ Dr.\ Andreas Nüchter}
+\secondSupervisor{}
+\thirdSupervisor{Prof.\ Dr.\ Andreas Nüchter}
+%\thirdSupervisor{} %for to give credit to the person supervising but not reviewing the thesis 
+%\dept{...}                             % by default Robotics and Telematics
+%\submitdate{November 2004}             % by default current month & year
+%\signcity{}                            % by default W�rzburg
+%signline{W�rzburg, 1. April 2014} % by default "signcity, submitdate"
+
+\generatetitle{}
+
+\cleardoublepage{}
+
+\begin{prefacesection}{Zusammenfassung}
+
+    Diese Arbeit untersucht die Realisierbarkeit einer autonomen Greifoperation auf
+    dem mobilen Manipulator Stretch 3. Ziel ist die Entwicklung eines Systems, das
+    Objekterkennung, Lokalisierung und Greifplanung miteinander kombiniert. Hierfür
+    wurden in ROS2 verschiedene Subsysteme implementiert, die die Lokalisierung des
+    Zielobjektes mithilfe einer Stereo-Kamera, die Navigation über dem Nav2-Stack
+    und die Greifplanung auf Basis von inverser Kinematik umsetzen. Die Evaluation
+    des Systems zeigt, dass die Realisierung einer solchen Operation grundsätzlich
+    funktioniert. Gleichzeitig wurde deutlich, dass die Robustheit des
+    Gesamtsystems noch eingeschränkt ist und weitere Optimierungen in den Bereichen
+    Objekterkennung unter variierenden Lichtbedingungen, präzise Tiefenbestimmung
+    und Recovery-Strategien der Navigation erforderlich sind. Die Arbeit
+    demonstriert damit die Machbarkeit des Ansatzes und legt die Grundlagen für
+    mögliche Optimierungen und Weiterentwicklungen zu ein robustes, einsetzbares,
+    autonomes Greifsystem.
+\end{prefacesection}
+
+\cleardoublepage{}
+\tableofcontents
+
+\startTextChapters %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\chapter{Einleitung}
+Die Fähigkeit autonomer Roboter, Objekte in ihrer Umgebung zu erkennen, zu
+greifen und zu manipulieren, gehört zu den zentralen Herausforderungen der
+modernen Robotik. Industrielle Anwendungen erreichen bereits hohe Präzision und
+haben eine breite Verwendung. Die Benutzung in unserem Alltag bleibt jedoch mit
+dynamischen und unstrukturierten Umgebungen eine komplexe
+Herausforderung~\cite{farshchi2016rosie}. Eine Kombination aus
+unterschiedlichen Technologien wie Objekterkennung, Lokalisierung, Navigation
+und Greifplanung stellt dabei eine Möglichkeit dar, solche komplexen Aufgaben
+umzusetzen.
+
+Im Rahmen dieser Arbeit wird der mobile Manipulator Markus vom Typ Stretch 3
+der Firma Hello Robot verwendet, der für Forschungs- und Entwicklungszwecke in
+serviceorientierten Szenarien konzipiert wurde. Markus verfügt über einen
+Differentialantrieb und unterschiedliche Sensorik, wie einen LIDAR-Sensor und
+Kamerasysteme. Als offene und entwicklerfreundliche Plattform ist er speziell
+für den Einsatz in Wohnumgebungen konzipiert und eignet sich daher ideal für
+Forschungsarbeiten im Bereich der serviceorientierten
+Robotik~\cite{ackerman2024stretch3}.
+
+Auf Basis dieses Roboters wird ein Software-Framework entwickelt, das eine
+autonome Greifoperation ermöglicht. Der Schwerpunkt liegt dabei auf der
+Objekterkennung, Lokalisierung und Greifplanung. Mithilfe einer Stereo-Kamera
+und dem Bilderkennungsmodell YOLOv11 erkennt der Roboter Objekte in seiner
+Umgebung und kann deren Position im Raum lokalisieren. Anschließend navigiert
+der Roboter unter Verwendung eines LIDAR-Sensors und dem Navigation Stack
+(Nav2) eigenständig zu dem erkannten Objekt und führt eine durch inverse
+Kinematik ermittelte Manipulation mit seinem Greifarm durch. Die
+Softwarearchitektur wird auf dem Robot Operating System 2 (ROS2) realisiert,
+wodurch eine flexible, modulare und erweiterbare Systemstruktur gewährleistet
+ist.
+
+Das Ziel der Arbeit ist es, die Realisierbarkeit einer solchen Operation aus
+Objekterkennung, Lokalisierung und Greifplanung auf dem Roboter Stretch 3 zu
+demonstrieren. Im Mittelpunkt steht dabei die Kombination bereits vorhandener
+Softwarekomponenten, deren Verwendung in einer ROS2-basierten Architektur sowie
+die Umsetzung verschiedener theoretischer Konzepte. Durch die Durchführung und
+Auswertung von unterschiedlichen Testszenarien soll überprüft werden, inwieweit
+das entwickelte System praxistauglich ist.
+
+Die Arbeit gliedert sich wie folgt: Zunächst werden die theoretischen
+Grundlagen zur Objekterkennung, Navigation und Greifplanung vorgestellt
+(Kapitel \ref{cha:theorie}). Anschließend werden der Aufbau und die
+Funktionalität des verwendeten Roboters sowie die eingesetzten Softwarepakete
+erläutert (Kapitel \ref{cha:robot_platform}). Darauf aufbauend wird das
+entwickelte Softwarepaket erläutert, das die Integration der verschiedenen
+Komponenten umsetzt. Abschließend werden die durchgeführten Versuche zur
+Evaluation des Systems vorgestellt, ihre Ergebnisse ausgewertet und diskutiert
+(Kapitel \ref{cha:evaluation}).
+
+\chapter{Theoretische Grundlagen}\label{cha:theorie}
+
+\section{Objekterkennung und Objektlokalisierung}
+Um in der Umgebung eines Roboters Objekte zu erkennen und deren Position zu
+bestimmen, werden verschiedene Techniken der Computer Vision eingesetzt. In
+diesem Projekt erfolgt die Objekterkennung und Segmentierung mittels
+Convolutional Neural Networks (CNN). In Kombination mit Tiefenbildern, die von
+einer Stereo-Kamera erzeugt werden, können sowohl die Art des Objektes als auch
+dessen räumliche Position mithilfe des Pinhole-Modell im dreidimensionalen Raum
+bestimmt werden. Um die Vielzahl erkannter Datenpunkte zu filtern und jeweils
+einem Objekt zuzuordnen, wird der DBSCAN-Algorithmus verwendet (Siehe Kapitel
+\ref{cha:implementation}).
+
+\subsection{Convolutional Neural Networks}
+Convolutional Neural Networks (CNNs) sind eine spezielle Klasse neuronaler
+Netzwerke, die insbesondere zur Verarbeitung von Bilddaten verwendet wird. Dazu
+wird im Gegensatz zu Klassischen Fully Connected Neural Networks eine
+hierarchische Architektur eingesetzt, die auf Basis von Faltungsschichten
+(Convolutional Layers) und Pooling-Schichten (Pooling Layers) beruht. Mit den
+Faltungsschichten werden mithilfe von Filterfunktionen (Kernels) lokale
+Merkmale extrahiert, indem die Filter bestimmte Ausschnitte aus dem zu
+verarbeitenden Bild auf sogenannte Feature Maps abbilden. Solche Merkmale sind
+beispielsweise einfache Kanten und Texturen in frühen Schichten, bis zu
+komplexeren Objektstrukturen in tieferen Schichten. Pooling Operationen wie
+z.B. Max-Pooling, reduzieren dabei die räumliche Dimension der Feature Maps und
+erhöhen die Translationstoleranz des Modells. Bei der Objekterkennung wird das
+Ziel verfolgt, alle im Bild enthaltenen Objekte zu identifizieren, deren
+Positionen im Bild zu bestimmen und sie in Klassen zu kategorisieren. Dafür
+werden unter anderem Merkmalsrepräsentationen aus den CNN-Schichten verwendet,
+um erkannten Objekten eine Wahrscheinlichkeit für eine Zugehörigkeit zu einer
+Klasse zuzuordnen sowohl als auch die Koordinaten eines Begrenzungsrahmen
+(bounding box) zu bestimmen. Die Segmentierung zielt hingegen darauf ab, eine
+wesentliche feinere Lokalisierung des Objektes zu erreichen, indem jedem Pixel
+im Bild eine Klasse zugeordnet wird. Dies ermöglicht eine präzisere Abgrenzung
+des Objektes zum Hintergrund und anderen Objekten.\cite{CNN}
+
+\subsection{Pinhole Camera Model}
+Das Pinhole Camera Model (Lochkamera-Modell) ist ein grundlegendes Konzept aus
+der Computer Vision zur Projektion von dreidimensionalen Punkten aus der realen
+Welt auf eine zweidimensionale Bildebene. Dabei wird idealisiert angenommen,
+dass alle Lichtstrahlen, die von einem Objekt ausgehen, durch ein kleines Loch
+(Pinhole) in der Kamera hindurch auf den Bildsensor fallen. Dieses Loch wird im
+Modell als Punkt $O$ bezeichnet, der sich im Zentrum der Kamera befindet, und
+der Sensor wird als Bildebene betrachtet, die parallel zur Kameraebene
+verläuft.
+
+Zwischen dem Punkt $P = (X, Y, Z) \in \mathbb{R}^3$ im Kamerakoordinatensystem
+und $O$ wird eine Gerade gezogen. Der Schnittpunkt zwischen dieser Geraden und
+der Bildebene wird als Punkt $p = (u, v)$ bezeichnet und stellt die Projektion
+des Punktes $P$ auf die Bildebene dar. Das Dreieck, das von $O$, $P$ und der
+Z-Achse aufgespannt wird, ist ähnlich zu dem Dreieck, das von $O$, $p$ und der
+Brennweite $f$ aufgespannt wird (siehe Abb.\ref{fig:pinhole}).
+
+\begin{figure}[h]
+    \centering
+    \begin{tikzpicture}[>=latex]
+
+        % Koordinaten
+        \coordinate (O) at (0,0);       % Ursprung, Linse
+        \coordinate (Z) at (-4,0);      % Objekt auf Z-Achse
+        \coordinate (P) at (-4,3);      % Objektpunkt
+        \coordinate (F) at (2,0);       % Brennpunkt
+        \coordinate (ZP) at (-2,0);
+        \coordinate (Zr) at (4,0);      % Bildachse
+        \coordinate (U) at (4,-3);    % Bildpunkt
+
+        \coordinate (YP) at (0, 3); % Objektpunkt Y-Koordinate
+        \coordinate (YP2) at (0, 0.1);
+        \coordinate (YN) at (0, -3);
+        \coordinate (YN2) at (0, -0.1);
+
+        % Achse
+        \draw[->] (-6,0) -- (5,0) node[right] {$z$};
+
+        % Objekt
+        \draw[dashed] (P) -- (Z) node[midway, left] {$X$};
+        \draw (P) node[left] {$P$};
+
+        % Linse
+        \draw[thick] (YP2) -- (YP);
+        \draw[thick] (YN2) -- (YN);
+
+        \node[below right] at (O) {$O$};
+
+        % Brennpunkt
+        \node[below] at (F) {$f$};
+        \node[below] at (ZP) {$Z$};
+
+        % Bildpunkt
+        \draw[dashed] (Zr) -- (U) node[below right] {$p$} node[midway, right] {$u$};
+
+        % Strahlen vom Objektpunkt
+        \draw[dotted] (P) -- (YP) -- (U);
+        \draw[dotted] (P) -- (YN) -- (U);
+        \draw[dotted] (P) -- (O) -- (U);
+
+        % Projektion
+        \draw[dashed] (P) -- (U);
+
+    \end{tikzpicture}
+    \caption{Schematische Darstellung des Pinhole-Modells}\label{fig:pinhole}
+\end{figure}
+
+Aus der Ähnlichkeit der Dreiecke folgt:
+\begin{equation}
+    \begin{aligned}
+        \frac{u}{f} = \frac{X}{Z} & \Leftrightarrow u = f \cdot \frac{X}{Z} \\
+        \frac{v}{f} = \frac{Y}{Z} & \Leftrightarrow v = f \cdot \frac{Y}{Z}
+    \end{aligned}
+\end{equation}
+
+Umgekehrt lässt sich aus gegebenen Bildkoordinaten $(u, v)$ und einer bekannten
+Tiefe $Z$ die 3D-Koordinate $(X, Y, Z)$ rekonstruieren:
+
+\begin{equation}\label{eq:pinhole_reconstruction}
+    \begin{aligned}
+        X & = \frac{u \cdot Z}{f} \\
+        Y & = \frac{v \cdot Z}{f} \\
+        Z & = Z
+    \end{aligned}
+\end{equation}
+
+In der Praxis wird das Modell jedoch erweitert, da reale Kameras eine endliche
+Pixelauflösung besitzen. Die Projektion erfolgt daher nicht auf
+kontinuierlichen Koordinaten sondern auf diskrete Pixelkoordinaten $(u', v')$,
+deren Ursprung nicht zwangsweise im optischen Zentrum der Kamera liegt.
+Außerdem wird die Brennweite in horizontaler und vertikaler Richtung
+unterschiedlich berücksichtigt $(f_x, f_y)$. Zusätzlich müssen häufig
+Linsenverzerrungen kompensiert werden, um eine präzise Abbildung zu
+gewährleisten.\cite{ImagestoGeometricModels}
+
+\subsection{Stereo-Kamera Modell}
+Eine Möglichkeit zur Erzeugung eines Depth Images ist die Verwendung einer
+Stereo-Kamera. Man nehme zwei Pinhole-Kameras, die in einem festen Abstand
+zueinander montiert sind. Durch die unterschiedlichen Perspektiven der beiden
+Kameras werden aus den Disparitäten Rückschlüsse gezogen. Mit der Kenntnis der
+Kameraparameter lässt sich die räumliche Position von Objekten in der Szene
+durch Triangulation bestimmen. Sind die beiden optischen Achsen beider Kameras
+parallel zueinander ausgerichtet und die Baseline $b$, der Abstand zwischen den
+beiden Kameras, bekannt, spricht man von der Standard-Geometrie.
+\begin{figure}[h!]
+    \centering
+    \begin{tikzpicture}[>=latex]
+        % Kamera-Zentren
+        \coordinate (CL) at (0,0);    % Linke Kamera
+        \coordinate (CR) at (6,0);    % Rechte Kamera
+
+        % Bildebenen (vor den Kameras, Abstand f)
+        \coordinate (IL) at (0,-2);   % Linke Bildebene
+        \coordinate (IR) at (6,-2);   % Rechte Bildebene
+
+        \coordinate (B) at (3, 0);
+
+        % Bildachsen
+        \draw [name path = ILeft] ($(IL)+(-2,0)$) -- ($(IL)+(2,0)$);
+        \draw [name path = IRight] ($(IR)+(-2,0)$) -- ($(IR)+(2,0)$);
+
+        \node[left] at ($(IL)+(-2,0)$) {Bildebene};
+
+        % 3D-Punkt
+        \coordinate (P) at (2.5,-5);
+        \fill (P) circle (2pt) node[below] {$P(X,Y,Z)$};
+
+        % Projektionsstrahlen
+        \draw [name path = CLP] (CL) -- (P);
+        \draw [name path = CRP] (CR) -- (P);
+
+        % Projektionspunkte
+        \path[name intersections={of=CLP and ILeft, by={UL}}];
+        \path[name intersections={of=CRP and IRight, by={UR}}];
+        \fill (UL) circle (1.5pt) node[above left] {$u_L$};
+        \fill (UR) circle (1.5pt) node[above right] {$u_R$};
+
+        % Kamerasymbol (einfaches Rechteck)
+        \draw[thick] ($(CL)+(-0.3,-0)$) rectangle ++(0.6,0.6);
+        \draw[thick] ($(CR)+(-0.3,-0)$) rectangle ++(0.6,0.6);
+
+        % Beschriftungen Kameras
+        \node[above] at ($(CL)+(0,1)$) {Left Camera};
+        \node[above] at ($(CR)+(0,1)$) {Right Camera};
+
+        % Baseline
+        \draw[<->] ($(CL)+(0,0.3)$) -- ($(CR)+(0,0.3)$) node[midway,above] {$b$};
+
+        % Brennweite f
+        \draw[<->] ($(CL)+(-1,0)$) -- ($(CL)+(-1,-2)$) node[midway,left] {$f$};
+        \draw[<->] ($(CL)+(-1,-2)$) -- ($(CL)+(-1,-5)$) node[midway,left] {$z$};
+
+        \draw[->] (B) -- ($(B)+(1,0)$) node[right] {$X$};
+        \draw[->] (B) -- ($(B)+(0,-1)$) node[below] {$Z$};
+    \end{tikzpicture}
+    \caption{Schematische Darstellung des Stereo-Kamera-Modells in der XZ-Ebene}\label{fig:stereo}
+\end{figure}
+
+Wählt man den Ursprung des Koordinatensystems im Mittelpunkt der Baseline, mit
+den Achsen $X$, $Y$ in Richtung der Bildebene und der $Z$-Achse entlang der
+optischen Achse der Kameras, ergibt sich die folgende Beziehung zwischen den
+Pixeln $(u_L, v_L)$ und $(u_R, v_R)$ der linken und rechten Kamera zur
+Rekonstruktion der 3D-Koordinaten $(X, Y, Z)$ eines Punktes $P$ in der Szene:
+
+\begin{equation}
+    \begin{aligned}
+        X & = \frac{b * (u_L + u_R) / 2}{u_L - u_R} \\
+        Y & = \frac{b * (v_L + v_R) / 2}{u_L - u_R} \\
+        Z & = \frac{b * f}{u_L - u_R}
+    \end{aligned}
+\end{equation}
+
+In der Realität treten jedoch unterschiedliche Probleme auf. Die Kameras sind
+häufig nicht exakt parallel zueinander ausgerichtet und die Baseline ist nicht
+präzise bekannt. Daher ist eine Kalibrierung der Kameras im Voraus
+erforderlich, um die intrinsischen und extrinsischen Parameter zu bestimmen.
+Intrinsische Parameter sind die Eigenschaften der Kamera selbst, wie Brennweite
+und optisches Zentrum, während extrinsische Parameter die Position und
+Orientierung der Kamera im Raum beschreiben. Mithilfe dieser Parameter ist es
+möglich die Bilder zu rektifizieren, die Verzerrungen zu korrigieren und die
+Bilder so auszurichten, sodass sie für die Stereo-Korrespondenz geeignet
+sind.\cite{DreidimensionalesComputersehen} Desweiteren müssen die
+Korrespondenzpunkte zwischen den beiden Bildern berechnet werden, um die
+Disparität zu bestimmen. Um Texturdetails zu verbessern, wird häufig mithilfe
+eines Infrarot-Projektors ein für das menschliche Auge unsichtbares Muster auf
+die Umgebung projiziert. Dieses projizierte Muster verstärkt die Texturdetails
+und ermöglicht eine robustere Stereo-Korrespondenz, insbesondere auf
+Oberflächen mit wenigen visuellen Merkmalen.\cite{D435ifTechnicArticel}
+
+\subsection{Clustering: DBSCAN}\label{sec:dbscan}
+Um Objekte zu gruppieren, kann der DBSCAN-Algorithmus (Density-Based Spatial
+Clustering of Applications with Noise) verwendet werden. DBSCAN identifiziert
+Cluster von Punkten, die eine hohe Dichte aufweisen, und erkennt und ignoriert
+Ausreißer. Der Algorithmus benötigt zwei zentrale Parameter:
+
+\begin{itemize}
+    \item $ \epsilon $: die maximale Distanz zwischen Punkten, um sie als Teil desselben Clusters zu betrachten
+    \item $ minPts $: die minimale Anzahl von Punkten, die erforderlich sind, um einen Cluster zu bilden
+\end{itemize}
+Das Vorgehen von DBSCAN lässt sich mit folgenden Schritten zusammenfassen:
+\begin{enumerate}
+    \item Ein Punkt, der noch keiner Klasse zugeordnet ist, wird ausgewählt und alle
+          Punkte innerhalb seines $ \epsilon $-Abstands (Nachbarschaft) werden ermittelt.
+    \item Befinden sich in der Nachbarschaft mindestens $minPts$ Punkte, wird ein neues
+          Cluster gebildet, andernfalls wird der Punkt als potenzieller Ausreißer
+          klassifiziert und mit Schritt 1 erneut begonnen.
+    \item Alle Punkte in der $ \epsilon $-Nachbarschaft werden dem Cluster zugeordnet.
+          Für jeden dieser zum Cluster hinzugefügten Punkte wird wiederum deren $
+              \epsilon $-Nachbarschaft betrachtet. Werden dabei wieder mindestens $ minPts $
+          Punkte gefunden, werden auch diese dem Cluster hinzugefügt.
+    \item Dieser Prozess wird rekursiv fortgesetzt, bis keine weiteren Punkte mehr dem
+          Cluster hinzugefügt werden können. Anschließend wird mit einem weiteren noch
+          nicht besuchten Punkt zu Schritt 1 übergegangen.
+\end{enumerate}
+
+DBSCAN eignet sich insbesondere zum Clustern von Datensätzen mit unregelmäßigen
+Formen und ist robust gegenüber Ausreißern. Desweiteren ist keine Kenntnis über
+die Anzahl der Cluster erforderlich. Die Ergebnisse sind stark abhängig von den
+gewählten Parametern $ \epsilon $ und $ minPts $ und müssen für die jeweilige
+Anwendung optimiert werden.\cite{DBSCAN}
+
+\section{Navigation}
+Die Navigation zu einem detektierten Objekt erfolgt in diesem Projekt durch die
+Kombination von Lokalisierung auf einer Karte mit einem Trajektorienplaner. Die
+Kartenerstellung erfolgt mit einem Softwarepaket, das Pose Graph SLAM zur
+Erstellung der Karte einsetzt. Für die Lokalisierung wird Adaptive Monte Carlo
+Localization (AMCL) eingesetzt, ein partikelbasiertes Verfahren zur
+probabilistischen Schätzung der Roboterpose. Die Trajektorienplanung erfolgt
+mithilfe eines auf dem Dijkstra-Algorithmus basierenden Planungsverfahrens, das
+kollisionsfreie und kürzeste Pfade innerhalb der bekannten Karte generiert. Der
+Pfad wird mithilfe des Dynamic Window Approach (DWA) verfolgt.
+
+\subsection{Mapping: Pose Graph SLAM}\label{sec:pose-graph-slam}
+Graph SLAM modelliert das SLAM-Problem (Simulaneous Localization and Mapping)
+als ein Maximum-Likelihood-Optimierungsproblem, bei dem gleichzeitig die
+gesamte Trajektorie und die Position aller Map-Features geschätzt werden. Dafür
+werden alle Sensormessungen und Bewegungsbefehle als Constraints dargestellt.
+Jede der Bedingung modelliert eine probabilistische Beziehung zwischen zwei
+Variablen, beispielsweise zwischen zwei aufeinanderfolgenden Posen (durch das
+Bewegungsmodell) oder zwischen einer Pose und einem Feature (durch das
+Sensormodell). Die Constraints werden in Form eines Graphen dargestellt:
+
+\begin{itemize}
+    \item Knoten repräsentieren die Variablen, die geschätzt werden sollen, z.B. die
+          Posen des Roboters und die Positionen der Features
+    \item Kanten repräsentieren die Constraints, die Zusammenhänge zwischen den Variablen
+          beschreiben, z.B. die Bewegungsbefehle und Sensormessungen
+\end{itemize}
+
+Daraus ergibt sich mathematisch eine Zielfunktion, die als Summe aller
+quadratischen Fehlerterme formuliert werden kann. Dabei beschreibt jeder
+Fehlerterm die Abweichung zwischen einer Messung und einer Vorhersage des
+Modells, gewichtet mit der Unsicherheit dieser Messung (Informationsmatrix).
+Kombiniert man nun alle Constraints entsteht daraus ein Gleichungssystem der
+Form:
+
+\begin{equation}
+    \Omega x = \xi
+\end{equation}
+
+Die Informationsmatrix $\Omega$ beschreibt die Unsicherheit der Schätzungen und
+die Abhängigkeiten zwischen den Variablen, während der Informationsvektor $\xi$
+die Messungen und Bewegungsbefehle enthält. Die Lösung des linearen
+Gleichungssystems liefert die Maximum-Likelihood-Schätzung für alle Posen und
+Map-Features.
+
+Pose Graph SLAM ist eine spezielle Form von Graph SLAM, bei der ausschließlich
+die Roboterposen als Knoten betrachtet werden und die Beobachtungen von
+Features implizit durch Relationen zwischen Posen modelliert werden. Dies
+reduziert die Problemgröße erheblich und macht das Verfahren effizienter. Mit
+der berechneten Lösung für $x$ lässt sich nun die Karte rekonstruieren, da
+dieser die optimierten Roboterposen und Features enthält. Falls Features
+während der Optimierung zur Effizienzsteigerung eliminiert wurden, können diese
+nun nachträglich unter Verwendung der Messgleichungen bestimmt werden. Auf
+diese Weise entsteht eine konsistente, globale Karte, die alle Bewegungs- und
+Messinformationen des Roboters integriert.\cite{PoseGraphSLAM}
+
+\subsection{Lokalisierung: Adaptive Monte Carlo Localization (AMCL)}\label{sec:amcl}
+Die Monte Carlo Lokalisierung (MCL) ist ein Verfahren zur Roboterlokalisierung,
+das auf Basis des Bayes-Filter-Prinzip arbeitet. Ziel ist es, mit bisher
+erfassten Roboterposen die a-posteriori Wahrscheinlichkeitsverteilung zu
+schätzen. Diese Verteilung, auch als Belief bezeichnet, beschreibt die aktuelle
+Schätzung über den Systemzustand.
+
+\begin{equation}
+    Bel(x_t) = p(x_t | o_t, a_{t-1}, \ldots, o_0)
+\end{equation}
+
+Dabei beschreibt $x_t$ den Zustand des Systems zum Zeitpunkt $t$, $o$ die
+Beobachtungen (z.B. Lasermessungen) und $a$ die Aktionen (z.B.
+Odometriemessungen). Die Markov-Annahme besagt, dass der aktuelle Zustand alle
+relevanten Informationen aus der Vergangenheit beinhaltet. Vergangene und
+zukünftige Beobachtungen sind somit bedingt unabhängig, wenn der aktuelle
+Zustand bekannt ist. Der Bayes-Filter aktualisiert den Belief mithilfe einer
+Vorhersage und einer Korrektur. Die Vorhersage wird mithilfe des
+Bewegungsmodells $p(x_t' | x_t, a)$ beschrieben, um die Veränderung der Pose
+durch Steuerbefehle zu modellieren. Dabei werden zusätzlich zur Aktion eines
+idealen Roboters weitere stochastische Einflüsse miteinbezogen, z.B.
+gaußverteilte Translations- und Rotationsfehler. Die Korrektur des
+Bewegungsmodells erfolgt durch das Sensormodell $p(o | x)$, das die
+Wahrscheinlichkeit einer Messung in Abhängigkeit von der angenommenen Pose
+beschreibt. Für die Implementierung in kontinuierlichen Zustandsräumen
+verwendet MCL eine partikelbasierte Approximation des Beliefs. Dafür wird mit
+einer Menge $M$ gewichteter Partikel die Verteilung dargestellt. Die Partikel
+stellen dabei jeweils unterschiedliche Posen dar, deren Gewichtung die
+Konsistenz mit den aktuellen Sensordaten angibt. Der MCL-Algorithmus besteht
+aus den folgenden drei Schritten:
+
+\begin{enumerate}
+    \item Auswahl von Partikeln in Abhängigkeit ihrer Gewichtung
+    \item Anwendung des Bewegungsmodells auf jeden Partikel, um mögliche neue Posen zu
+          generieren
+    \item Berechnung neuer Gewichte basierend auf der Wahrscheinlichkeit der aktuellen
+          Messung
+\end{enumerate}
+
+Im Anschluss werden die unterschiedlichen Gewichte wieder normalisiert, um eine
+konsistente Verteilung zu erhalten. Mit zunehmender Partikelzahl konvergiert
+die Approximation gegen die wahre Verteilung $Bel(x_t)$, wobei die
+Konvergenzgeschwindigkeit von der Anzahl der Partikel mit
+$O(\frac{1}{\sqrt{M}})$ abhängt.\cite{MCL}
+
+Die Adaptive Monte Carlo Localization (AMCL) erweitert MCL um eine adaptive
+Wahl der Partikelanzahl, um die Rechenleistung zu optimieren. AMCL passt die
+Anzahl der Partikel dynamisch an die Unsicherheit der Lokalisierung an. Für
+diesen Zweck wird KLD-Sampling verwendet, um die Anzahl der Partikel zu
+bestimmen, die erforderlich sind, um eine bestimmte Genauigkeit zu erreichen.
+Dabei wird die Menge an Partikeln so angepasst, dass die approximierte
+Partikelverteilung die wahre Verteilung mit einer vorgegebenen Genauigkeit und
+Konfidenz repräsentiert. Bei hoher Unsicherheit werden mehr Partikel benötigt,
+um eine genaue Schätzung zu erhalten. Bei geringer Unsicherheit können weniger
+Partikel verwendet werden. Dadurch wird die Rechenleistung optimiert und die
+Lokalisierung effizienter gestaltet.\cite{Adaptive}
+
+\subsection{Dijkstra}
+Der Dijkstra-Algorithmus ermittelt den Pfad zwischen zwei Knoten in einem
+Graphen, der die geringsten Kosten aufweist. Dafür werden die Knoten in drei
+Kategorien aufgeteilt:
+
+\begin{itemize}
+    \item $A$: Knoten, mit bekannter Minimalentfernung zum Startknoten $P$
+    \item $B$: Knoten, die über mindestens eine Kante mit einem Knoten in $A$ verbunden sind, deren Minimalentfernung noch nicht endgültig bestimmt ist
+    \item $C$: Knoten, die weder in $A$ noch in $B$ sind
+\end{itemize}
+
+Die Kanten werden analog ebenfalls in drei Kategorien kategorisiert:
+
+\begin{enumerate}
+    \item Kanten, die Teil der bereits bestimmten minimalen Pfade von $P$ zu den Knoten
+          in $A$ sind
+    \item Kanten, die die Knoten in $B$ mit Knoten in $A$ verbinden
+    \item Alle übrigen Kanten, die noch nicht relevant sind.
+\end{enumerate}
+
+Zu Beginn gilt: $A = \{P\}$, alle übrigen Knoten befinden sich in Gruppe $C$
+und alle Kanten gehören zur dritten Kategorie. Im Anschluss läuft der
+Algorithmus iterativ in zwei Schritten ab:
+
+\begin{enumerate}
+    \item Für den zuletzt in $A$ hinzugefügten Knoten werden alle ausgehenden Kanten
+          betrachtet. Führt die Kante zu einem Knoten in $B$, wird geprüft, ob über diese
+          Kante zu dem Knoten in $B$ ein kürzerer Pfad als bisher existiert. Falls dies
+          zutrifft, wird die bisherige Entfernung des Knotens aktualisiert. Führt die
+          Kante zu einem Knoten in $C$, wird dieser nach $B$ verschoben und der Pfadwert
+          wird initial gesetzt.
+    \item Der Knoten aus $B$ mit der geringsten Distanz zu $P$ wird nun nach $A$
+          überführt.
+\end{enumerate}
+
+Die beiden Schritte werden so lange wiederholt, bis der Zielknoten $Q$ in $A$
+aufgenommen ist. Damit ist der Pfad mit den geringsten Kosten zwischen Start-
+und Zielknoten gefunden.\cite{Dijkstra1959}
+
+\subsection{Fast Marching Method (FMM)}
+Die Fast Marching Method (FMM) ist ein numerisches Verfahren zur Lösung der
+Eikonalgleichung, die die Ausbreitung einer Wellenfront in einem Medium
+beschreibt.
+
+\begin{equation}
+    |\nabla T(x)| = \frac{1}{F(x)}
+\end{equation}
+
+In der Pfadplanung wird die Umgebung als diskretisiertes Gitter dargestellt,
+wobei jedem Gitterelement eine Ausbreitungsgeschwindigkeit $F(x, y)$ zugeteilt
+wird. Kleine Werte für $F(x, y)$ modellieren schwer passierbare oder blockierte
+Bereiche, während große Werte für $F(x, y)$ leicht begehbare Bereiche
+repräsentieren. Die Berechnung der Wellenfront erfolgt ausgehend vom Zielpunkt.
+Von dort breitet sich die Front in alle Richtungen aus, wobei die Ankunftszeit
+$T(x,y)$ für jedes Gitterelement durch die diskretisierte Eikonalgleichung
+bestimmt wird. Dabei geht der Algorithmus identisch zum Dijkstra-Algorithmus
+vor, unterscheidet sich jedoch in der Art der Berechnung der Kosten für die
+Nachbarknoten. Statt die Kosten durch die Addition der Kantengewichte zu
+bestimmen, wird die Ankunftszeit für jeden Nachbarknoten lokal über eine
+diskretisierte Form der Eikonalgleichung gelöst. Auf diese Weise entsteht ein
+Ankunftszeitfeld, das analog zum Distanzfeld im Dijkstra-Algorithmus verwendet
+werden kann. Der kürzeste bzw.\ zeitoptimalste Pfad vom Start zum Ziel ergibt
+sich durch Rückverfolgung entlang des negativen Gradienten des
+Feldes.\cite{FMM}
+
+\subsection{Dynamic Window Approach (DWA)}\label{sec:dwa}
+Der Dynamic Window Approach (DWA) ist ein Verfahren zur Steuerung mobiler
+Roboter, das gleichzeitig Kollisionsvermeidung und die Bewegungsdynamik des
+Roboters berücksichtigt. Anstatt eine vollständige Trajektorie im Raum zu
+planen, generiert der DWA nur lokal eine Bewegung für ein kurzes Zeitintervall.
+Die Suche nach einer geeigneten Bewegung erfolgt dabei im Geschwindigkeitsraum
+des Roboters. Dieser Suchraum besteht aus Kreisbahnen, die die möglichen
+Trajektorien approximieren. Jede Kreisbahn wird durch eine Kombination aus
+translationaler Geschwindigkeit $v$ und Rotationsgeschwindigkeit $\omega$
+beschrieben. Dabei werden nur solche Geschwindigkeitskombinationen betrachtet,
+die für den Roboter
+
+\begin{enumerate}
+    \item sicher abbremsbar sind (Admissible Velocities).
+    \item innerhalb des gewählten Zeitfensters $T$ erreichbar sind (Dynamic Window).
+\end{enumerate}
+
+Aus den zulässigen Geschwindigkeitskombinationen wird die Bahn ausgewählt, die
+eine Zielfunktion maximiert. Diese setzt sich beispielsweise aus den drei
+Komponenten zusammen:
+
+\begin{itemize}
+    \item $heading(v, \omega)$: misst die Ausrichtung der Bahn in Richtung des
+          Zielpunkts. Je näher die Bahn am Zielpunkt liegt, desto höher der Wert.
+    \item $dist(v, \omega)$: misst den Abstand zur nächsten Kollision auf der Bahn.
+          Je weiter entfernt eine Kollision ist, desto höher der Wert.
+    \item $vel(v, \omega)$: misst die Geschwindigkeit der Bahn. Höhere Geschwindigkeiten
+          werden bevorzugt.
+\end{itemize}
+
+Die Zielfunktion wird als gewichtete Summe dieser Komponenten formuliert. Der
+Algorithmus geht zyklisch vor (z. B. alle 0.25s) und umfasst die Schritte:
+Berechnung des Dynamic Windows, Simulation der möglichen Bahnen, Bewertung der
+Bahnen anhand der Zielfunktion und Auswahl der optimalen Trajektorie. Der
+daraus resultierende Steuerbefehl wird dann an den Roboter gesendet. Durch die
+kontinuierliche Wiederholung dieses Prozesses reagiert der Roboter dynamisch
+auf Veränderungen in seiner Umgebung und kann sicher navigieren. Ein
+wesentlicher Vorteil dieser Methode ist die direkte Berücksichtigung der
+Dynamik und Trägheit des Roboters. Dadurch werden riskante Manöver (z. B. zu
+enge Kurven bei zu hoher Geschwindigkeit) vermieden, wodurch sich das Verfahren
+auch bei hohen Geschwindigkeiten mit dynamischen, bevölkerten Umgebungen
+eignet.\cite{DWA}
+
+\section{Greifplanung}
+Um ein Objekt zu greifen, dessen Position und Orientierung relativ zum Roboter
+bekannt sind, werden die Gelenkstellungen benötigt, über die der Greifer
+(Endeffektor) des Roboters die gewünschte Pose zum Greifen erreicht. Im Rahmen
+des Projekts werden diese Gelenkstellungen mithilfe der Inversen Kinematik
+berechnet.
+\subsection{Inverse Kinematics}
+Die Inverse Kinematik beschreibt die Methodik zur Berechnung von Gelenkwinkeln
+bzw. -verschiebungen, die zu einer vorgegebenen Position und Orientierung des
+Endeffektors führen. Im Gegensatz zur Vorwärtskinematik, bei der aus gegebenen
+Gelenkwerten $q$ die Endeffektorpose $x$ eindeutig bestimmt wird, ermittelt die
+Inverse Kinematik eine mögliche Gelenkkonfiguration für eine gegebene
+Endeffektorpose. Aufgrund der nichtlinearen und oft trigonometrischen
+Zusammenhänge können dabei mehrere, eine oder keine Lösung existieren.
+
+Die Pose des Endeffektors wird durch den Vektor $x = (x, y, z, \phi, \theta,
+    \psi)$ beschrieben, wobei $(x, y, z)$ die Position und $(\phi, \theta, \psi)$
+die Euler-Winkel der Orientierung darstellen. Die Vorwärtskinematik wird dabei
+formal beschrieben als
+\begin{equation}
+    \begin{aligned}
+        q & = (q_1, q_2, \ldots, q_n) \in \mathbb{R}^n, \\
+        x & = f(q) \in \mathbb{R}^m,
+    \end{aligned}
+\end{equation}
+wobei $q_i$ den Gelenkwinkel bei einem rotatorischen Gelenk oder die Verschiebung bei einem prismatischen Gelenk beschreibt.
+
+Die Inverse Kinematik kann lokal durch Linearisierung mit Hilfe der
+Jacobimatrix $J$ gelöst werden:
+\begin{equation}
+    \begin{aligned}
+        \dot{x} & = J(q) \cdot \dot{q},                                        \\
+        J(q)    & = \frac{\partial f}{\partial q} \in \mathbb{R}^{m \times n},
+    \end{aligned}
+\end{equation}
+wobei die Jacobimatrix $J$ den Zusammenhang zwischen Gelenk- und Endeffektorgeschwindigkeit beschreibt.
+
+Da die analytische Berechnung von $J$ aufwendig oder bei komplexen Robotern
+nicht möglich ist, werden oft numerische Verfahren verwendet, die $J$
+approximieren.
+
+Zur Berechnung einer vorgegebenen Endeffektorbewegung $\dot{x}$ die
+Gelenkgeschwindigkeit $\dot{q}$ zu bestimmen, kann die
+Moore-Penrose-Pseudoinverse der Jacobimatrix $J^+$ verwendet werden:
+\begin{equation}
+    \begin{aligned}
+        J^+     & = (J^T J)^{-1} J^T \quad \text{(für $m \leq n$ und vollen Rang)}, \\
+        \dot{q} & = J^+ \cdot \dot{x}.
+    \end{aligned}
+\end{equation}
+Diese Lösung minimiert
+\begin{equation}
+    \min_{\dot{\mathbf{q}}} \; \left\| \dot{\mathbf{x}} - J \, \dot{\mathbf{q}} \right\|_{2}^{2}.
+\end{equation}
+
+Für eine gegebene Zielpose $p$ wird die Bewegungsrichtung $\dot{x}$ häufig als
+Differenz zwischen Ziel- und aktueller Pose gewählt:
+\begin{equation}
+    \dot{x} = p - x.
+\end{equation}
+Die Gelenkwerte werden iterativ aktualisiert:
+\begin{equation}
+    q_{\text{neu}} = q + \dot{q} \cdot \Delta t,
+\end{equation}
+wodurch sich eine neue Endeffektorpose
+\begin{equation}
+    x_{\text{neu}} = f(q_{\text{neu}})
+\end{equation}
+ergibt. Dieser Vorgang wird wiederholt, bis $x_{\text{neu}}$ ausreichend nahe an $p$ liegt.
+
+Es ist zu beachten, dass die Inverse Kinematik nicht immer eine eindeutige
+Lösung liefert. Bei redundanten Robotern ($n > m$) oder singulären
+Konfigurationen existieren oft unendlich viele oder keine exakten Lösungen. In
+solchen Fällen werden Zusatzkriterien wie Minimierung der Gelenkbewegung,
+Vermeidung von Hindernissen oder Optimierung einer sekundären Aufgabe
+verwendet, um eine geeignete Lösung auszuwählen.\cite{InverseKinematics}
+
+\chapter{Roboterplattform und Softwarearchitektur}\label{cha:robot_platform}
+\section{ROS2}
+Im vorliegenden Projekt wird ROS2 \textit{Humble} unter Ubuntu 22.04 verwendet.
+ROS2 ist eine modulare Open-Source-Softwareplattform für die Entwicklung
+verteilter Roboteranwendungen. Die Architektur beruht auf lose gekoppelten
+Knoten (Nodes), die über ein Publish–Subscribe-Modell (Topics) sowie über
+synchrone Dienste (Services) und asynchrone Aktionen (Actions) miteinander
+kommunizieren. Die Kommunikationsschnittstellen werden durch definierte
+Nachrichtentypen (\texttt{msg}, \texttt{srv}, \texttt{action}) beschrieben.
+Topics stellen asynchrone Kanäle für den Austausch von Nachrichten bereit,
+Knoten veröffentlichen (publish) oder abonnieren (subscribe) dabei Topics.
+Services implementieren synchrone Request/Response-Aufrufe für kurzlebige
+Abfragen und Befehle. Actions erweitern dieses Prinzip für lang andauernde
+Operationen, indem sie neben Request und Response auch regelmäßiges Feedback
+zur Verfügung stellen und abbrechbar sind. \texttt{tf2} verwaltet
+Koordinatentransformationen zwischen Referenzrahmen (Frames) und ermöglicht die
+konsistente Umrechnung von Position und Orientierung zwischen verschiedenen
+Teilsystemen.\cite{ROS2}
+
+\section{Markus: Stretch 3}
+\subsection{Systembeschreibung}\label{subsec:systembeschreibung}
+Der in diesem Projekt eingesetzte mobile Manipulator Markus basiert auf dem
+Serienmodell Stretch 3 (Hello Robot). Nachfolgend werden Aufbau, Peripherie und
+die für die Versuchsdurchführung relevanten technischen Kenndaten
+zusammengefasst.
+
+\begin{description}
+    \item[Plattform / Abmessungen / Masse:] Die Gesamtabmessungen betragen:
+          \SI{33}{cm}~(B) × \SI{34}{cm}~(T) × \SI{141}{cm}~(H). Mit einer Masse von:
+          \SI{24.5}{kg}.
+    \item[Fahrwerk:] Die mobile Basis ist als Differentialantrieb mit zwei
+          Closed-Loop-Steppermotoren ausgeführt. Zur Unterstützung der Manövrierfähigkeit
+          ist an der Rückseite ein Omni-Rad angebracht, das insbesondere seitliche
+          Bewegungen erleichtert. Die maximale Fahrgeschwindigkeit der Basis beträgt
+          \SI{0.30}{m/s}.
+    \item[Laserscanner (LIDAR):] Slamtec RPLIDAR A1, 2D-Scanner (FOV 340\textdegree) zur
+          Umgebungswahrnehmung und Navigation.
+    \item[Bodensensorik:] Vier Sharp GP2Y0A51SK0F IR-Cliff-Sensoren sind in der Basis
+          verbaut und bodenwärts gerichtet. Diese Sensoren sind physisch vorhanden,
+          werden im vorliegenden Projekt jedoch nicht verwendet.
+    \item[IMU:] Die IMU Bosch BNO085 (Accelerometer, Gyroscope, Magnetometer) dient zur
+          Erfassung von Beschleunigungs- und Drehbewegungen sowie zur Unterstützung von
+          Zustandsabschätzungen an der Basis.
+    \item[Greifarm / Lift:] Die vertikale Hubbewegung wird durch einen am Mast montierten
+          Closed-Loop-Steppermotor realisiert. Der Hubmechanismus verfügt über einen
+          Bewegungsumfang von \SI{110}{cm}. Der daran angebrachte Arm besteht aus fünf
+          teleskopisch ausfahrbaren Segmenten und erreicht eine maximale Reichweite von
+          ca. \SI{51}{cm} (vgl. Abbildung~\ref{fig:stretch3_arm_lift}). Am distalen Ende
+          des Arms ist ein Beschleunigungssensor (ADXL343) integriert.
+          \begin{figure}
+              \centering
+              \includegraphics[width=0.6\textwidth]{Img/stretch_mast.png}
+              \caption{Darstellung des Lifts und der Armreichweite des Stretch 3 Roboters.}\label{fig:stretch3_arm_lift}
+          \end{figure}
+    \item[Greifer (Tool):] Tool-Bezeichnung: \texttt{eoa\_wrist\_dw3\_tool\_sg3}. Der
+          Greifer basiert auf einem Compliant-Gripper-Design mit integriertem
+          Federmechanismus. Die Ansteuerung erfolgt zentral über einen
+          Dynamixel-Aktuator, wodurch eine kontrollierte Biegung der äußeren Finger
+          hervorgerufen wird. Auf diese Weise wird die erforderliche Greifkraft
+          generiert. Die maximale Greiferöffnung (Aperture) beträgt \SI{15}{cm}, die
+          maximale Greif-Nutzlast \SI{2}{kg}.
+    \item[Handgelenkskinematik (Wrist):] Das Handgelenk verfügt über drei Freiheitsgrade
+          (3 DoF), eine Yaw-Bewegung mit einem Arbeitsbereich von \SI{330}{\degree}, eine
+          Roll-Bewegung mit \SI{345}{\degree} sowie eine Pitch-Bewegung mit
+          \SI{150}{\degree} (siehe Abbildung~\ref{fig:stretch3_wrist_angel}).
+          \begin{figure}
+              \centering
+              \includegraphics[width=0.32\textwidth]{Img/wrist_yaw.png}
+              \includegraphics[width=0.32\textwidth]{Img/wrist_roll.png}
+              \includegraphics[width=0.32\textwidth]{Img/wrist_pitch.png}
+              \caption{Darstellung der drei Freiheitsgrade des Handgelenks (Wrist) des Stretch 3 Roboters. Von links nach rechts: Wrist Yaw, Wrist Roll, Wrist Pitch.}\label{fig:stretch3_wrist_angel}
+
+          \end{figure}
+    \item[Greifer-Sensorik:] Auf dem Greifer ist eine Intel RealSense D405 (Passive
+          Stereo Depth Camera) montiert und zur Nahfeld-Tiefenerfassung vorgesehen. Diese
+          Kamera wird im vorliegenden Projekt nicht verwendet.
+    \item[Mastkopf / obere Perception:] Am oberen Ende des Stabs ist eine Intel RealSense
+          D435if auf einem Pan-Tilt-Gelenk montiert, das sowohl Schwenk- als auch
+          Kippbewegungen ermöglicht. Der Schwenkbereich beträgt \SI{336}{\degree}, der
+          Kippbereich \SI{115}{\degree} (vgl.
+          Abbildung~\ref{fig:stretch3_head_pan_tilt}). Zusätzlich ist an der
+          Pan-Tilt-Einheit eine Arducam (Modell B0385, 1,MP, Global Shutter,
+          Weitwinkelobjektiv, \SI{140}{\degree} FOV) angebracht, die im Rahmen des
+          vorliegenden Projekts jedoch nicht zum Einsatz kommt.
+          \begin{figure}
+              \centering
+              \includegraphics[width=0.5\textwidth]{Img/head.png}
+              \caption{Darstellung der Neigungs- und Kippbereiche der Kameras am Mastkopf des Stretch 3 Roboters. Von links nach rechts: Schwenken (Pan), Kippen (Tilt).}\label{fig:stretch3_head_pan_tilt}
+          \end{figure}
+    \item[Rechnerplattform:] Der Onboard-Computer ist ein Intel NUC 12, ausgestattet mit
+          einem Intel Core i5-1240P Prozessor, \SI{16}{GB} DDR4-3200 Arbeitsspeicher
+          sowie einer \SI{512}{GB} SSD. Als Betriebssystem kommt Ubuntu 22.04 (Jammy
+          Jellyfish) zum Einsatz.
+    \item[Energieversorgung:] Die Batterie hat eine Spannung von \SI{12}{V} DC und eine
+          Kapazität von \SI{18}{Ah}.
+    \item[Mechanische Zusatzmodifikationen:] Ergänzend zur serienmäßigen
+          Stretch-3-Konfiguration sind eine Plexiglas-Befestigung auf der Basis sowie
+          eine Azure Kinect DK an der Lift-Befestigung (Schulter) montiert. Beide
+          Erweiterungen sind installiert, werden aber im vorliegenden Projekt nicht
+          genutzt.
+\end{description}
+
+\subsubsection{Intel RealSense Depth Camera D435if}\label{sec:d435if}
+Die Intel RealSense Depth Camera D435if gehört zur D400-Serie und ist eine
+aktive Infrarot-Stereo-Kamera, die für die Erfassung von Tiefendaten in
+Echtzeit entwickelt wurde. Durch einen integrierten Projektor wird ein
+Infrarot-Muster auf die Szene projiziert, um die Tiefenmessung zu verbessern.
+Neben den beiden Infrarot-Sensoren verfügt die D435if zusätzlich über einen
+RGB-Sensor, sodass neben Tiefendaten auch Farbinformationen erfasst werden
+können. Im Unterschied zur Standard-D435 verfügt die D435if über eine
+integrierte Inertial Measurement Unit (IMU, 6DoF) sowie einen aufgebrachten
+Near-Infrared (NIR) Filter. Dieser lässt nur nahes Infrarotlicht passieren,
+absorbiert sichtbares Licht und reduziert dadurch störende Muster und
+Spiegelungen. Die Baseline der Kamera beträgt \SI{50}{mm}. Die Feldwinkel der
+einzelnen Module sind in Tabelle~\ref{tab:fov_d435if} dargestellt. Die minimale
+Z-Distanz, d.h.\ der geringste Abstand für die Erzeugung zuverlässiger
+Tiefendaten, hängt von der Auflösung ab (Tabelle~\ref{tab:minz_d435if}). Damit
+eignet sich die Kamera auch für Anwendungen mit kurzen
+Arbeitsabständen.\cite{IntelReal}
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{lccc}
+        \toprule
+        \textbf{Modul}   & \textbf{Horizontal} & \textbf{Vertikal} & \textbf{Diagonal} \\
+        \midrule
+        Depth (HD, 16:9) & \ang{87}            & \ang{58}          & \ang{95}          \\
+        Depth (VGA, 4:3) & \ang{75}            & \ang{62}          & \ang{89}          \\
+        IR-Projektor     & \ang{90}            & \ang{63}          & \ang{99}          \\
+        Farbkamera       & \ang{69}            & \ang{42}          & \ang{77}          \\
+        \bottomrule
+    \end{tabular}
+    \caption{Sichtfelder der Intel RealSense D435if\cite{IntelReal}}\label{tab:fov_d435if}
+\end{table}
+
+\begin{table}[h]
+    \centering
+
+    \begin{tabular}{lc}
+        \toprule
+        \textbf{Auflösung} & \textbf{Min-Z [mm]} \\
+        \midrule
+        1280$\times$720    & 280                 \\
+        848$\times$480     & 195                 \\
+        640$\times$360     & 150                 \\
+        480$\times$270     & 120                 \\
+        424$\times$240     & 105                 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Minimale Z-Distanz der D435if bei unterschiedlichen Auflösungen\cite{IntelReal}}\label{tab:minz_d435if}
+\end{table}
+\begin{figure}
+    \centering
+    \includegraphics[width=0.8\textwidth]{Img/d435if.png}
+    \caption{Intel RealSense Depth Camera D435if\cite{IntelReal}}\label{fig:d435if}
+\end{figure}
+\subsubsection{RPLIDAR A1 Laserscanner}
+
+Der verwendete \textit{RPLIDAR A1} ist ein 2D-Laserscanner des Herstellers
+\textit{SLAMTEC}, der eine 360°-Umfelderfassung ermöglicht. Er basiert auf dem
+Prinzip der Lasertriangulation und eignet sich für Anwendungen wie Mapping,
+Lokalisierung sowie Objekt- und Umgebungsmodellierung. Das System kann in
+Innenräumen und auch im Freien ohne direkte Sonneneinstrahlung eingesetzt
+werden. Der Scanner rotiert kontinuierlich im Uhrzeigersinn und erzeugt dabei
+ein zweidimensionales Abbild der Umgebung. Mithilfe einer integrierten
+Recheneinheit werden Distanz- und Winkelwerte aus den reflektierten
+Laserstrahlen berechnet. Die wesentlichen technischen Daten sind in
+Tabelle~\ref{tab:rplidar_specs} zusammengefasst.\cite{SLAMTEC}
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{lc}
+        \toprule
+        \textbf{Parameter}        & \textbf{Wert}                           \\
+        \midrule
+        Messbereich               & bis \SI{12}{m} (A1M8-R4: bis \SI{6}{m}) \\
+        Scanbereich               & \SI{360}{\degree}                       \\
+        Messrate                  & $>$8000 Messungen/s                     \\
+        Auflösung                 & $<$1\% der Distanz                      \\
+        Scanfrequenz              & 5.5\,Hz (bis 10\,Hz konfigurierbar)     \\
+        Datenpunkte pro Umdrehung & ca. 1450                                \\
+        \bottomrule
+    \end{tabular}
+    \caption{Technische Spezifikationen des RPLIDAR A1\cite{SLAMTEC}}\label{tab:rplidar_specs}
+\end{table}
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.4\textwidth]{Img/RPLidar.png}
+    \caption{Abbildung eines RPLIDAR A1 Laserscanner\cite{SLAMTEC}}\label{fig:rplidar_a1}
+\end{figure}
+
+\subsection{Software-Architektur}
+\subsubsection{Node: stretch\_driver}
+Der \texttt{stretch\_driver} ist eine ROS2-Node zur Interaktion mit der
+Hardware des Stretch-Roboters. Die Kommunikation der Node mit der Hardware
+erfolgt mittels der API der Python-Bibliothek \texttt{stretch\_body}. Die Node
+ermöglicht es, über verschiedene Topics, Services und Actions mit der Hardware
+zu interagieren, Zustände abzufragen und den Roboter zu steuern.
+
+\paragraph{Betriebsmodi}
+Der Driver befindet sich immer in einem der folgenden Modi, dieser definiert,
+wie die Gelenke des Roboters angesteuert werden. Die Modi sind in der folgenden
+Tabelle zusammengefasst:
+
+\begin{longtable}{p{0.2\linewidth} p{0.75\linewidth}}
+    \toprule
+    \textbf{Modus}              & \textbf{Beschreibung}                                                                                                                                                                       \\
+    \midrule
+    \texttt{position} (Default) & Jedes Gelenk kann über Positionskommandos angesteuert werden. Zusätzlich werden Translation und Rotation der Basis als Gelenke interpretiert.                                               \\
+    \texttt{navigation}         & Alle Gelenke können gesteuert werden. Die Basis wird nicht als Gelenk interpretiert, sondern ihre Translation und Rotation als separate Befehle über Gelenkgeschwindigkeitswerte behandelt. \\
+    \texttt{trajectory}         & Gelenke werden über Trajektorien-Kommandos gesteuert. Vorgegebene Zustände werden nacheinander ausgeführt, was kontinuierlichere Bewegungen ermöglicht.                                     \\
+    \texttt{gamepad}            & Der Roboter wird direkt über ein Gamepad gesteuert.                                                                                                                                         \\
+    \bottomrule
+\end{longtable}
+
+Der Wechsel zwischen Modi erfolgt über den Service
+\texttt{switch\_to\_{<Mode>}\_mode} (\texttt{std\_srvs/srv/\allowbreak
+    Trigger}) oder durch Setzen eines Parameters.
+
+Neben den Betriebsmodi existieren drei spezielle Zustände:
+
+\begin{longtable}{p{0.2\linewidth} p{0.75\linewidth}}
+    \toprule
+    \textbf{Zustand}    & \textbf{Beschreibung}                                                                                                                                                                                                                                                                                                                   \\
+    \midrule
+    \texttt{homing}     & Führt eine Prozedur zur Bestimmung der Null-Positionen der Gelenke aus. Muss nach jedem Start erfolgen. Aktivierung durch Start-Taste des Gamepads oder Service \texttt{/home\_the\_robot} (\texttt{std\_srvs/srv/Trigger}). Nach einer durchgeführten Homing-Prozedur kehrt der Roboter von alleine in den zuvor aktiven Modus zurück. \\
+    \texttt{stowing}    & Bringt den Roboter in eine sichere Transportposition. Aktivierung durch Back-Taste des Gamepads oder Service \texttt{/stow\_the\_robot} (\texttt{std\_srvs/srv/Trigger}). Nach erfolgreichem Stow-Vorgang kehrt der Roboter von alleine in den zuvor aktiven Modus zurück.                                                              \\
+    \texttt{runstopped} & Versetzt den Roboter in einen sicheren Stillstandszustand. Aktivierung durch Runstop-Button oder Service \texttt{/runstop} (\texttt{std\_srvs/srv/Trigger}), Deaktivierung durch erneuten Aufruf. Nach Deaktivierung kehrt der Roboter in den zuvor aktiven Modus zurück.                                                               \\
+    \bottomrule
+\end{longtable}
+
+Damit der Driver Kommandos annimmt, muss mit dem Service\\
+\texttt{/activate\_streaming\_position} (\texttt{std\_srvs/srv/Trigger}) der
+Streaming-Position-Modus aktiviert werden. Dieser ist nach dem Startvorgang
+standardmäßig deaktiviert. Es stehen folgende Steuerungsmöglichkeiten zur
+Verfügung:
+
+\begin{longtable}{p{0.35\linewidth} p{0.6\linewidth}}
+    \toprule
+    \textbf{Topic / Action}                                                                                                                    & \textbf{Beschreibung}                                                                                                                                                                                                                                                                                                                                                                                                                                    \\
+    \midrule
+    \texttt{/joint\_pose\_cmd} (\texttt{std\_msgs/msg/\allowbreak Float64MultiArray})                                                          & Nur im Modus \texttt{position} und \texttt{navigation} verfügbar. Die Steuerung erfolgt über ein Array das die Gelenkkonfiguration enthält. Die Werte für prismatische Joints sind in Metern, rotatorische Joints sind in Radiant angegeben. Das Mapping hängt vom verwendeten Tool des Roboters ab (Definitionen in \texttt{hello\_helpers.joint\_qpos\_conversion}). Im Modus \texttt{navigation} werden Werte für Translation und Rotation ignoriert. \\
+    \texttt{/cmd\_vel} (\texttt{geometry\_msgs/msg/Twist})                                                                                     & Steuerung der Basis im Modus \texttt{navigation}. Translation in m/s, Rotation in rad/s.                                                                                                                                                                                                                                                                                                                                                                 \\
+    \texttt{/stretch/controller/\allowbreak follow\_joint\_trajectory} (\texttt{control\_msgs/action/\allowbreak FollowJointTrajectoryAction}) & Trajektoriensteuerung in den Modi \texttt{position}, \texttt{navigation} und \texttt{trajectory}. Die Trajektorie wird als Sequenz von Zuständen als Goal übergeben und nacheinander ausgeführt.                                                                                                                                                                                                                                                         \\
+    \texttt{/stretch\_gamepad\_state} (\texttt{sensor\_msgs/msg/\allowbreak Joy})                                                              & Nur im Modus \texttt{gamepad} verfügbar. Die Steuerung erfolgt durch eine Joy-Message, deren Format in \texttt{hello\_helpers.gamepad\_conversion.py} definiert ist. Diese Art funktioniert unabhängig davon, ob der Streaming-Position-Modus aktiviert ist oder nicht.                                                                                                                                                                                  \\
+    \bottomrule
+\end{longtable}
+
+Der \text{stretch\_driver} veröffentlicht kontinuierlich Daten über den Zustand
+des Roboters und über seine eigenen Status mit einer Standardfrequenz von 30 Hz
+(konfigurierbar beim Start über den Parameter \texttt{rate}).
+
+\begin{longtable}{p{0.3\linewidth} p{0.25\linewidth} p{0.4\linewidth}}
+    \toprule
+    \textbf{Topic}                       & \textbf{msg-Type}                                   & \textbf{Inhalt}                                                                          \\
+    \midrule
+    \texttt{/joint\_states}              & \texttt{sensor\_msgs/msg/\allowbreak JointState}    & Gelenkwinkel für revolute Joints [rad] und Gelenktranslation für prismatische Joints [m] \\
+    \texttt{/odom}                       & \texttt{nav\_msgs/msg/Odometry}                     & Position und Orientierung in Koordinaten des \texttt{odom} Frames                        \\
+    \texttt{/battery}                    & \texttt{sensor\_msgs/msg/\allowbreak BatteryState}  & Batteriestatus bestehend aus Spannung, Designkapazität und aktuellem Ladezustand         \\
+    \texttt{/mode}                       & \texttt{std\_msgs/msg/String}                       & Aktueller Modusstatus                                                                    \\
+    \texttt{/tool}                       & \texttt{std\_msgs/msg/String}                       & Bezeichnung des aktuell genutzten Tools                                                  \\
+    \texttt{/is\_streaming\_position}    & \texttt{std\_msgs/msg/Bool}                         & Streamingstatus der Node                                                                 \\
+    \texttt{/imu\_mobile\_base}          & \texttt{sensor\_msgs/msg/Imu}                       & Winkelgeschwindigkeiten, Orientierung, lineare Beschleunigung der Imu an der Basis       \\
+    \texttt{/magnetometer\_mobile\_base} & \texttt{sensor\_msgs/msg/\allowbreak MagneticField} & Leere Magnetometerdaten                                                                  \\
+    \texttt{/imu\_wrist}                 & \texttt{sensor\_msgs/msg/Imu}                       & Lineare Geschwindigkeiten des Wrist generiert durch die Imu am Handgelenk                \\
+    \texttt{/is\_gamepad\_dongle}        & \texttt{std\_msgs/msg/Bool}                         & Status des Gamepad-Dongles                                                               \\
+    \texttt{/stretch\_gamepad\_state}    & \texttt{sensor\_msgs/msg/Joy}                       & Eingaben des Gamepads                                                                    \\
+    \bottomrule
+\end{longtable}
+
+Durch Setzen des Parameters \texttt{broadcast\_odom\_tf} auf \texttt{True} beim
+Start der Node published die Node zusätzlich die Odometriedaten als
+tf-transformation zwischen dem \texttt{odom} und \texttt{base\_link} Frame.
+
+\paragraph{Zusätzliche Services}
+\begin{longtable}{p{0.35\linewidth} p{0.6\linewidth}}
+    \toprule
+    \textbf{Service}                                                           & \textbf{Beschreibung}                                                                                                                                                                                                                       \\
+    \midrule
+    \texttt{/get\_joint\_states} (\texttt{std\_srvs/srv/Trigger})              & Fordert Gelenklimits an. Diese werden als \texttt{stretch\_msgs/msg/\allowbreak JointStates} auf dem topic \texttt{/joint\_limits} veröffentlicht. Die untere Grenze im Feld \texttt{position}, die obere Grenze im Feld \texttt{velocity}. \\
+    \texttt{/self\_collision\_avoidance} (\texttt{std\_srvs/srv/SetBool})      & Aktiviert/Deaktiviert die Kollisionsvermeidung.                                                                                                                                                                                             \\
+    \texttt{/stop\_robot} (\texttt{std\_srvs/srv/Trigger})                     & Setzt alle Gelenkgeschwindigkeiten auf 0 und stoppt somit den Roboter.                                                                                                                                                                      \\
+    \texttt{/deactivate\_streaming\_position} (\texttt{std\_srvs/srv/Trigger}) & Deaktiviert den Streaming-Position-Modus.                                                                                                                                                                                                   \\
+    \bottomrule
+\end{longtable}\cite{stretch_ros2}
+
+\subsubsection{Launch-Datei: stretch\_driver.launch.py}\label{sec:launch_stretch_driver}
+Gestartet wird die Node mithilfe des Launch-Files
+\texttt{stretch\_driver.launch.py} im Package \texttt{stretch\_core}. Diese
+startet die Node, dabei werden die topics \texttt{cmd\_vel} zu
+\texttt{stretch/cmd\_vel} und \texttt{joint\_states} zu
+\texttt{stretch/joint\_states} umgeleitet. Zusätzlich wird die Node zusammen
+mit anderen benötigten Nodes im ROS2-Ökosystem gestartet. Eine davon ist die
+Node \texttt{joint\_state\_publisher}, die die Gelenkpositionen vom
+\texttt{/stretch/joint\_states} Topic liest und diese auf dem Topic
+\texttt{/joint\_states} weiterleitet. Diese Umleitung ist notwendig, da viele
+ROS2-Nodes standardmäßig das Topic \texttt{/joint\_states} erwarten. Die Node
+\texttt{robot\_state\_publisher} liest darauf aufbauend die Gelenkpositionen
+vom \texttt{/joint\_states} Topic und veröffentlicht die entsprechenden
+tf-Transformationen, generiert aus den Gelenkpositionen und der beim Start als
+Parameter geladenen URDF-Datei des Roboters, um die Gelenkpositionen im
+ROS2-Ökosystem verfügbar zu machen. Diese Transformationen sind für die
+Navigation und Interaktion mit anderen Nodes erforderlich.
+
+\subsubsection{Launch-Datei: d435i\_basic\_launch.py}\label{sec:launch_d435i}
+Die Launch-Datei \texttt{d435i\_basic\_launch.py} aus dem Package
+\texttt{stretch\_core} startet die Launch-Datei \texttt{rs\_launch.py} aus dem
+package \texttt{realsense2\_camera}. Das Package enthält alle notwendigen Nodes
+und Konfigurationen, um die Intel RealSense D435if-Kamera zu betreiben. In
+\texttt{d435i\_basic\_launch.py} werden die Kamera-Parameter definiert und an
+\texttt{rs\_launch.py} übergeben, welches die Kamera entsprechend konfiguriert.
+
+Die Bilder werden auf folgenden Topics veröffentlicht:
+\begin{itemize}
+    \item \texttt{/camera/color/image\_raw} – RGB-Bilder
+    \item \texttt{/camera/aligned\_depth\_to\_color/image\_raw} – Tiefenbilder
+\end{itemize}
+
+Beide Topics publizieren Nachrichten vom Typ \texttt{sensor\_msgs/Image} und
+werden im Frame \texttt{camera\_color\_optical\_frame} veröffentlicht. Das
+Tiefenbild ist dabei so transformiert, dass die Pixelpositionen exakt mit denen
+des RGB-Bildes übereinstimmen. Zusätzlich stellt die Kamera IMU-Daten über das
+Topic \texttt{/camera/imu/data} bereit. Die Parameter können beim Start der
+Launch-Datei angepasst werden, um die Kameraeinstellungen individuell zu
+verändern. Im Rahmen des Projekts wurde die Standardkonfiguration verwendet.
+Diese umfasst eine Auflösung von 1280$\times$720 Pixel für die RGB-Kamera sowie
+ein Tiefenbild (\emph{Depth Image}) mit einer Auflösung von 848$\times$480
+Pixel. Desweiteren startet die Launch Datei die Node
+\texttt{d435i\_accel\_correction.py} aus dem Package \texttt{stretch\_core}.
+Die Node verarbeitet eingehende IMU-Daten vom Topic \\
+\texttt{/camera/accel/sample} und publiziert jede vierte Nachricht auf das
+Topic \texttt{/camera/accel/\linebreak sample\_corrected}. Dabei wird der
+ursprüngliche Zeitstempel durch den aktuellen Systemzeitstempel ersetzt. Diese
+Korrektur behebt Zeitinkonsistenzen, die bei TF-Transformationen auftreten
+können.\cite{stretch_ros2}
+
+\subsubsection{Launch\_Datei: rplidar.launch.py}\label{sec:launch_rplidar}
+Die Launch-Datei \texttt{rplidar.launch.py} aus dem Package
+\texttt{stretch\_core} initialisiert die Node \texttt{sllidar\_node} aus dem
+Package \texttt{sllidar\_ros2}. Die Node ist für die Verarbeitung der
+LiDAR-Daten zuständig. Diese Node übernimmt die Kommunikation mit dem
+LIDAR-Sensor und die Aufbereitung der Sensordaten. Die Node wird mit
+konfigurierbaren Parametern gestartet, welche bei Bedarf individuell angepasst
+werden können. Im vorliegenden Projekt kommen die Standardparameter zur
+Anwendung. Die Node publiziert die erfassten Scandaten auf dem Topic
+\texttt{/scan} in Form einer \texttt{sensor\_msgs/LaserScan} im Frame
+\texttt{laser}. Der Scanner ist auf den Scan-Modus \texttt{Boost} konfiguriert,
+wodurch kontinuierlich Scans mit einer maximalen Reichweite von 12 Metern und
+einer Auflösung von bis zu 8.000 Datenpunkten generiert werden. Die
+Launch-Datei startet außerdem die Node \texttt{laser\_filter} des Types
+\texttt{scan\_to\_scan\_filter} aus dem Package \texttt{laser\_filters}. Diese
+Node liest die Scandaten vom Topic \texttt{/scan} und filtert diese auf
+Schatten, Ausreißer und unerwünschte Bereiche. Die gefilterten Daten werden auf
+dem Topic \texttt{/scan\_filtered} veröffentlicht.\cite{stretch_ros2}
+
+\section{YOLOv11}\label{sec:yolov11}
+Im vorliegenden Projekt wird das Objekterkennungs- und -segmentierungsmodell
+YOLOv11 eingesetzt. Konkret verwendet wird das kompakte Segmentierungsmodell
+\texttt{YOLOv11n-seg}, das für Echtzeitanwendungen optimiert ist und sich für
+Systeme mit begrenzter Rechenleistung eignet. Das vorliegende Modell ist
+bereits auf dem COCO-Datensatz trainiert. Dadurch ist das Modell in der Lage,
+Objekte aus 80 Klassen zu erkennen und zu segmentieren (z.B. Getränkeflaschen
+und andere Alltagsgegenstände). Für ein Eingabebild liefert das Modell eine
+Menge an Detektionen bestehend aus den Klassenzuordnungen mit Konfidenzwerten,
+Begrenzungsrahmen (bounding boxes) und Segmentierungsmasken \cite{yolo11}. Die
+Wahl auf \texttt{YOLOv11n-seg} für dieses Projekt begründet sich mit der
+geringen Laufzeit und einer ausreichend hohen Genauigkeit für das Projekt. Das
+Modell wird durch die Python-Bibliothek \texttt{ultralytics} bereitgestellt,
+die eine einfache Schnittstelle für die Verwendung von YOLO-Modellen in
+Python-Anwendungen bietet.
+
+\section{scikit-learn DBSCAN}\label{sec:scikit-learn_dbscan}
+Im Rahmen des Projekts wird für das Clustering von Daten der
+\texttt{DBSCAN}-Algorithmus (vgl.\ \autoref{sec:dbscan}) unter Verwendung der
+Python-Bibliothek \texttt{scikit-learn} eingesetzt. \texttt{scikit-learn}
+stellt hierfür eine bewährte Implementierung mit einfacher Python-Integration
+bereit. Im Projekt ist der Algorithmus so konfiguriert, dass er als
+Abstandsmetrik die euklidische Distanz verwendet und zur Speicherung der Punkte
+einen kd-Tree nutzt, um eine effiziente Nachbarschaftssuche zu ermöglichen. Die
+Daten werden in Form eines Arrays übergeben. Als Resultat liefert das
+Clustering-Modul ein Array zurück, in dem jedem Datenpunkt eine Cluster-ID
+zugeordnet ist. Punkte, die keinem Cluster zugeordnet werden konnten, erhalten
+den Wert -1~\cite{scikit-learn}.
+
+\section{slam\_toolbox}\label{sec:slam_toolbox}
+Die \texttt{slam\_toolbox} ist ein ROS2-Paket, das umfassende Funktionen für
+die Simultane Lokalisierung und Kartierung (SLAM) bereitstellt. Das Mapping
+basiert auf dem Pose-Graph-SLAM-Ansatz (siehe \autoref{sec:pose-graph-slam}),
+bei dem das Optimierungsproblem mit dem Google Ceres Solver gelöst wird. Die
+\texttt{slam\_toolbox} ermöglicht die effiziente Kartierung auch großer
+Innenräume von mehr als \SI{9}{\kilo\metre\squared}, wobei die Berechnungen auf
+herkömmlicher Prozessorhardware durchgeführt werden können. Sitzungen lassen
+sich speichern und später wieder laden, sodass die Kartierung zu einem späteren
+Zeitpunkt fortgesetzt werden kann. Darüber hinaus unterstützt die
+\texttt{slam\_toolbox} sowohl synchrone als auch asynchrone Betriebsmodi und
+kann mit unterschiedlichen Sensortypen, wie LIDAR und Kameras, eingesetzt
+werden. Im Rahmen dieses Projekts dient sie zur Erstellung einer
+Umgebungskarte, die als Grundlage für die Navigation des Roboters verwendet
+wird. Hierfür wird der synchrone SLAM-Modus eingesetzt, welcher in Echtzeit
+eine Karte während der Bewegung des Roboters generiert.\cite{SLAMToolbox}
+
+\subsubsection{Launch-Datei: offline\_mapping.launch.py}\label{sec:launch_offline_mapping}
+Die Launch-Datei \texttt{offline\_mapping.launch.py} gehört zum Package
+\texttt{stretch\_nav2}. Sie dient dazu, aus Lidar-Daten und
+Odometrie-Informationen eine Karte mithilfe der \texttt{slam\_toolbox} zu
+erstellen. Dafür ruft sie zunächst die Launch-Datei
+\texttt{stretch\_driver.launch.py} auf, wobei Parameterern gesetzt werden, die
+den den Modus \texttt{gamepad} aktivieren und um die Publikation der
+\texttt{odom}-TF-Daten bereitzustellen. Anschließend wird die Launch-Datei
+\texttt{rplidar.launch.py} gestartet, um die erforderlichen LIDAR-Daten
+bereitzustellen. Zum Starten des mapping Algorithmus wird die Node
+\texttt{sync\_slam\_toolbox\_node} aus dem package \texttt{slam\_toolbox}
+gestartet. Diese Node ist so konfiguriert, dass sie die LIDAR-Daten vom Topic
+\texttt{/scan\_filtered} liest und das Odometrie-Frame \texttt{odom} als
+Referenz verwendet. Das Karte Frame wird mit \texttt{/map} bezeichnet und die
+resultierende Karte auf das topic \texttt{/map}
+veröffentlicht.\cite{stretch_ros2}
+
+\section{Nav2}\label{sec:nav2}
+Zur Navigation des Roboters wird das ROS2-Paket \texttt{Nav2} (Navigation 2)
+verwendet.\ \texttt{Nav2} implementiert Technologien, die es mobilen Robotern
+ermöglicht, sich autonom durch komplexe Umgebungen zu navigieren und andere
+benutzerdefinierte Aufgaben auszuführen. Mithilfe von \texttt{Nav2} kann der
+Roboter Funktionen wie Wahrnehmung, Planung, Steuerung, Lokalisierung und
+Visualisierung ausführen. Für die Navigation wird ein Modell aus Sensordaten
+und semantischen Informationen erstellt. Darauf basierend werden dynamisch Wege
+geplant, die Motorsteuerung erfolgt und Hindernissen aktiv ausgewichen. Für die
+Ablaufsteuerung und Koordination der verschiedenen Komponenten von
+\texttt{Nav2} wird der \textit{Behavior Tree} (Verhaltensbaum) eingesetzt. Er
+ermöglicht die sequentielle und parallele Ausführung von Aktionen, definiert
+Bedingungen für dessen Aktivierung und startet Abläufe, sodass der Roboter auf
+unerwartete Ereignisse reagieren kann. Die Architektur von \texttt{Nav2} ist
+modular aufgebaut, sodass unter Verwendung von Plugins verschiedene Algorithmen
+und Strategien für die einzelnen Komponenten integriert werden können. Im
+Rahmen dieses Projekts wird \texttt{Nav2} zur Navigation des Roboters in der
+Umgebung verwendet. Dabei kommen die Module für die Lokalisierung mit AMCL,
+Pfadplanung und Steuerung zum Einsatz.\cite{Nav2}
+
+\subsubsection{Node: lifecycle\_manager}\label{sec:nav2_lifecycle_manager}
+Nodes des Types \texttt{lifecycle\_manager} aus dem Paket
+\texttt{nav2\_lifecycle} sind für das Lifecycle-Management der Nodes aus Nav2
+zuständig. Lifecycle-Nodes sind ein Konzept aus ROS2, das es ermöglicht den
+Nodes verschiedene Zustände anzunehmen und klar definierte Übergänge für das
+Starten und Beenden von ROS2-Servern bereitzustellen. Dadurch wird ein
+deterministisches Verhalten der Nodes beim Hoch- und Herunterfahren
+gewährleistet. In Nav2 werden Lifecycle Nodes verwendet, um die verschiedenen
+Module der Navigation zu verwalten. Zusätzlich wird über ein Bond Mechanismus
+sichergestellt, dass ein aktiver Server dauerhaft aktiv bleibt. Stürzt ein
+Server ab, wird ein Lifecycle-Manager über den Bond informiert, sodass das
+System gezielt heruntergefahren werden kann, um kritische Fehler zu
+vermeiden.\cite{Nav2} In diesem Projekt existieren zwei Lifecycle Manager:
+\begin{itemize}
+    \item \texttt{lifecycle\_manager\_localization}:
+          \texttt{amcl}, \texttt{map\_server}.
+    \item \texttt{lifecycle\_manager\_navigation}:
+          \texttt{keepout\_map\_server}, \texttt{costmap\_filter\_info\_server}, \\ \texttt{controller\_server}, \texttt{planner\_server}, \texttt{behavior\_server}, \texttt{bt\_navigator}.
+\end{itemize}
+
+\subsubsection{Node: map\_server}\label{sec:nav2_map_server}
+Eine Node des Types \texttt{map\_server} aus dem Paket
+\texttt{nav2\_map\_server} stellt eine statische Karte der Umgebung bereit, die
+zuvor beispielsweise mit \texttt{slam\_toolbox} erstellt wurde. Diese werden
+als \texttt{nav\_msgs/msg/OccupancyGrid} auf ein Topic gepublished. In diesem
+Projekt wird die normale Umgebungskarte von dem \texttt{map\_server
+    map\_server} auf dem Topic \texttt{/map} veröffentlicht. Zusätzlich wird eine
+keepout-Karte auf dem Topic \texttt{/keepout\_map} von dem \texttt{map\_server
+    keepout\_map\_server} bereitgestellt.\cite{Nav2}
+
+\subsubsection{Node: amcl}\label{sec:nav2_amcl}
+Die Node \texttt{amcl} aus dem Paket\texttt{nav2\_amcl} implementiert den
+(AMCL) Algorithmus (siehe \autoref{sec:amcl}), der es dem Roboter ermöglicht,
+seine Position innerhalb einer vorgegebenen Karte zu bestimmen. Dazu liest die
+Node Lidar-Daten vom topic \texttt{/scan} und ermittelt aus den
+tf-Transformationen die Veränderung der Odometriepose. Nun ermittelt AMCL die
+Pose des Roboters in der Karte durch die Anwendung eines Partikelfilters. Die
+Node veröffentlicht die geschätzte Pose des Roboters als TF-Transformation und
+die Partikelwolke auf dem Topic \texttt{/particlecloud} als
+\texttt{nav2\_msgs/msg/ParticleCloud}.\cite{Nav2}
+
+\subsubsection{Node: costmap\_filter\_info\_server}\label{sec:nav2_costmap_filter_info_server}
+Die Node \texttt{costmap\_filter\_info\_server} aus dem Paket
+\texttt{nav2\_map\_server} stellt Informationen, wie z.B. den Topic-Namen, über
+die Keepout-Karte bereit. Diese Informationen ermöglicht es, in der Karte
+verschiedene Regionen mit Eigenschaften zu versehen wie zum Beispiel
+Verbotszonen oder Geschwindigkeitszonen. Die Information werden beim Start der
+Node als Parameter geladen und auf dem Topic \texttt{/keepout\_map\_info} als
+\texttt{nav2\_msgs/msg/CostmapFilterInfo} veröffentlicht.\cite{Nav2}
+
+\subsubsection{Node: planner\_server}\label{sec:nav2_planner_server}
+Die Node \texttt{planner\_server} aus dem Paket \texttt{nav2\_planner} ist
+verantwortlich für die Pfadplanung des Roboters. Beim Start erstellt sie die
+globale Costmap aus unterschiedlichen Layern und Filtern. Die Node stellt die
+Action \texttt{compute\_path\_to\_pose} vom Typ
+\texttt{nav2\_msgs/action/\allowbreak compute\_path\_to\_pose} bereit, mit der
+ein Pfad von der aktuellen Roboterpose zu einer vorgegebenen Zielpose geplant
+wird. Der für die Pfadberechnung verwendete Algorithmus wird beim Start durch
+Auswahl eines entsprechenden Plugins gesetzt. Beim Aufruf der Action wird
+zunächst geprüft, ob die globale Costmap aktuell ist. Anschließend
+berechnet das gewählte Plugin einen Pfad zwischen der aktuellen Pose und der
+Zielpose auf der globalen Costmap. Der geplante Pfad wird als Resultat an die
+Node, die die Action aufgerufen hat, zurückgegeben.\cite{Nav2}
+
+Im Projekt besteht die globale Costmap aus folgenden Layern und Filter:
+\begin{itemize}
+    \item \texttt{Static Layer}, basierend auf den Daten der Umgebungskarte,
+    \item \texttt{Inflation Layer}, der für Bereiche in der Nähe von Hindernissen erhöhte Kosten einträgt,
+    \item \texttt{Obstacle Layer}, der mithilfe des LiDAR-Scanners erkannte Hindernisse abbildet.
+    \item \texttt{Keepout-Filters}, der Zonen definiert, die für den Roboter gesperrt sind.
+\end{itemize}
+
+Für die Pfadplanung im Projekt wird das Plugin \texttt{NavFnPlanner} verwendet,
+das standardmäßig einen FMM-basierten Algorithmus zur Pfadplanung
+wählt.\cite{Nav2}\cite{ros-navigation2}
+
+\subsubsection{Node: controller\_server}\label{sec:nav2_controller_server}
+Die Node \texttt{controller\_server} aus dem Paket \texttt{nav2\_controller}
+ist für die Ausführung der Roboterbewegung entlang eines vorgegebenen Pfades
+und zur Erstellung der lokalen Costmap verantwortlich. Zu diesem Zweck stellt
+sie den Action-Server \texttt{follow\_path} vom Typ
+\texttt{nav2\_msgs/\allowbreak action/FollowPath} bereit. Beim Start lädt die
+Node die Konfiguration sowie die konfigurierten Plugins als Parameter. Dazu
+gehören mindestens ein Controller-Plugin (lokaler Planer) sowie
+Progress-Checker- und Goal-Checker-Plugins, welche Fortschritt und
+Zielerreichung überwachen. Bei Aufruf der Action \texttt{follow\_path} erhält
+die Node den Pfad und sowie optional eine Auswahl zu verwendenden Plugins.
+Anschließend startet eine Kontrollschleife, die in der eingestellten Frequenz
+wiederholt wird. In jedem Zyklus wird die TF-Pose und die Odometriedaten
+eingelesen. Die lokale Costmap wird aktualisiert, um Hindernisse für die
+Pfadverfolgung zu berücksichtigen. Anschließend wird mithilfe dieser
+Informationen ein Geschwindigkeitsbefehl vom Controller-Plugin berechnet und
+als \texttt{geometry\_msg/msg/Twist} auf dem Topic \texttt{/cmd\_vel}
+veröffentlicht. Parallel dazu sendet der Action-Server regelmäßig Feedback über
+den Fortschritt der Ausführung. Diese Informationen werden mit dem
+Progress-Checker-Plugin ermittelt. Die Schleife läuft so lange, bis das
+Goal-Checker-Plugin ein Ziel als erreicht ansieht, ein Fehler auftritt oder die
+Action abgebrochen wird. Wird während der Ausführung ein neues
+\texttt{FollowPath}-Goal übergeben, wird die aktuell laufende Aktion vorzeitig
+beendet und die neue Ausführung gestartet. Das Controller-Plugin
+\texttt{DWBController} implementiert einen lokalen Planer, der auf dem
+\emph{Dynamic Window Approach} (DWA, siehe Abschnitt~\ref{sec:dwa}) basiert.
+Dieser berechnet Geschwindigkeitsbefehle, welche den Roboter entlang eines
+vorgegebenen Pfades führen und gleichzeitig Kollisionen mit Hindernissen
+vermeiden. Die Zielfunktion dieser Implementierung besteht aus mehreren
+gewichteten Heuristiken, die verschiedene Aspekte der Bewegungsplanung
+berücksichtigen, darunter:
+\begin{itemize}
+    \item Ausrichtung des Roboters zur Zielrichtung
+    \item Reduktion von Bewegungsoszillationen
+    \item Vermeidung möglicher Kollisionen
+    \item Orientierung am Ziel
+    \item Anpassung an den globalen Pfad
+    \item Abstand zum Pfad
+    \item Entfernung zum Ziel
+    \item Geschwindigkeit in Bewegungsrichtung
+\end{itemize}
+
+Die einzelnen Heuristiken werden beim Start über Parameter als Plugins geladen
+und können individuell gewichtet werden, um das Bewegungsverhalten des Roboters
+zu beeinflussen. Die lokale Costmap besteht aus den gleichen Layern und Filtern
+wie die globale Costmap, jedoch mit einem kleineren räumlichen Umfang und einer
+höheren Aktualisierungsrate, um eine präzisere Hindernisvermeidung zu
+ermöglichen.\cite{Nav2}
+
+\subsubsection{Node: behavior\_server}\label{sec:nav2_behavior_server}
+Die Node \texttt{behavior\_server} aus dem Paket
+\texttt{nav2\_behavior\_server} stellt verschiedene Recovery-Aktionen bereit,
+die bei der Navigation ausgeführt werden können. Diese Aktionen dienen dazu,
+den Roboter aus kritischen Situationen zu befreien, in denen die reguläre
+Navigation nicht mehr erfolgreich ist. Beim Start werden die über Parameter
+ausgewählten Plugins für die definierten Recovery-Aktionen geladen und als
+Action-Server bereitgestellt. Jede Recovery-Aktion ist als separate Action
+implementiert, die von anderen Nodes aufgerufen werden kann.
+
+In dem Projekt werden die folgenden Recovery-Aktionen verwendet:
+\begin{itemize}
+    \item \texttt{spin}: Lässt den Roboter an Ort drehen.
+    \item \texttt{wait}: Lässt den Roboter für eine definierte Zeitspanne
+          anhalten (hier: \SI{5}{s}).
+    \item \texttt{back\_up}: Lässt den Roboter rückwärts fahren (hier: ca. \SI{0.30}{m}).
+\end{itemize}\cite{Nav2}
+
+\subsubsection{Node: bt\_navigator}\label{sec:nav2_bt_navigator}
+Die Node \texttt{bt\_navigator} aus dem Paket \texttt{nav2\_bt\_navigator} ist
+für die Ausführung der im Behavior Tree (BT) definierten Verhaltensweisen
+verantwortlich. Beim Start konfiguriert die Node die Navigator-Plugins und lädt
+relevante Parameter, darunter \texttt{default\_nav\_to\_pose\_bt\_xml}, der den
+Pfad zum Behavior Tree angibt. Ein zentrales Plugin ist der
+\texttt{NavigateToPoseNavigator}, der den
+\texttt{navigate\_to\_pose}-Action-Server bereitstellt und eingehende Goals
+entgegennimmt und verarbeitet. Ein Goal enthält die Zielpose und kann
+alternativ einen Pfad für einen alternativen Behavior Tree annehmen. Der Baum
+besteht aus verschiedenen Knoten, die Aktionen, Bedingungen und
+Kontrollflussstrukturen repräsentieren. Die \texttt{bt\_navigator}-Node
+traversiert diesen Baum und startet die entsprechenden Aktionen abhängig von
+den definierten Bedingungen. Während der Ausführung überwacht sie die Zustände
+der Knoten, um Fortschritt, Fehlerzustände und Abbrüche zu erkennen und darauf
+zu reagieren. Die \texttt{bt\_navigator}-Node erlaubt die Orchestrierung
+komplexer Navigationsabläufe, indem sie periodische Planung, Pfadverfolgung und
+abgestufte Recovery-Strategien in einem einheitlichen Behavior-Tree-Mechanismus
+zusammenführt.
+
+Im Projekt wird der in \autoref{fig:bt_navigator} dargestellte Behavior Tree
+verwendet. Wird die Action \texttt{navigate\_to\_pose} aufgerufen, beginnt die
+im BT beschriebene Sequenz. Zuerst wird die Action
+\texttt{compute\_path\_to\_pose} des \texttt{planner\_server} aufgerufen, um
+einen globalen Pfad zur Zielpose zu planen. Dieser Planungsschritt wird durch
+einen \texttt{RateController} \SI{1}{Hz} periodisch ausgelöst, sodass eine
+regelmäßige Neuberechnung (Replanning) erfolgt. Scheitert die Pfadplanung,
+enthält der Tree einen Recovery-Schritt, der die globale Costmap vollständig
+löscht und einen weiteren Planungsversuch ermöglicht. Erfolgt die Planung
+erfolgreich, wird im nächsten Schritt die Action \texttt{follow\_path} des
+\texttt{controller\_server} gestartet, die den Roboter entlang des geplanten
+Pfades steuert. Schlägt die Pfadverfolgung fehl, ist im Tree ein lokaler
+Recovery-Schritt definiert, der die lokale Costmap löscht, bevor ein erneuter
+Versuch gestartet wird. Jeder dieser inneren Recovery-Knoten ist nur für eine
+begrenzte Anzahl von Wiederholungen konfiguriert. Wenn die Navigation trotz der
+beschriebenen inneren Recovery-Maßnahmen weiterhin fehlschlägt, tritt ein
+übergeordneter Fallback-Mechanismus in Kraft. Zunächst wird geprüft, ob in der
+Zwischenzeit ein neues Ziel (\texttt{GoalUpdated}) gesetzt wurde; in diesem
+Fall wird der aktuelle Versuch abgebrochen und das neue Ziel bearbeitet.
+Andernfalls werden die definierten Recovery-Aktionen in einem
+Round-Robin-Verfahren durchlaufen: Zunächst werden in einem Clearing-Subtree
+sowohl die lokale als auch die globale Costmap gelöscht, anschließend folgen
+nacheinander \texttt{Spin}, \texttt{Wait} und \texttt{BackUp}. Nach jeder
+dieser Maßnahmen wird erneut die Pfadplanung versucht. Die äußerste
+Recovery-Instanz limitiert die Gesamtanzahl an Wiederholungen (in der gezeigten
+Konfiguration z.\,B. vier Durchläufe), danach wird der Navigationsversuch
+abgebrochen, falls kein Erfolg eintritt.\cite{Nav2}
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.8\textwidth]{Img/bt.png}
+    \caption{Der Im Projekt verwendete Behavior Tree für die Navigation mit Nav2.}\label{fig:bt_navigator}
+\end{figure}
+
+\section{IKPy}\label{sec:ikpy}
+IKPy ist eine Python-Bibliothek für die Berechnung der Vorwärts- und Inversen
+Kinematik für Roboter-Modelle mit revoluten und prismatischen Gelenken. Für die
+Verwendung sind \texttt{numpy} und \texttt{scipy} erforderlich. Darüber hinaus
+bietet IKPy Funktionen zum Laden von Roboter-Modellen aus URDF- und
+JSON-Dateien sowie die Möglichkeit, Modelle im JSON-Format zu speichern.
+Zusätzlich stellt die Bibliothek Hilfsmethoden zur Visualisierung von Gelenk-
+und Endeffektorpositionen sowie zur Durchführung geometrischer Transformationen
+bereit.
+
+Das Robotermodell wird als Objekt der Klasse \texttt{Chain} repräsentiert.
+Dieses enthält eine Liste von \texttt{Link}-Objekten, die die Parameter von
+Links und Gelenken speichern. Über die Methode
+\texttt{get\_link\_frame\_matrix} kann für ein gegebenes Gelenk die zugehörige
+homogene Transformationsmatrix berechnet werden. Mit der Methode
+\texttt{forward\_kinematics} des \texttt{Chain}-Objekts lässt sich aus einer
+Menge von Gelenkwerten die homogene Transformationsmatrix des Endeffektors
+bestimmen. Die Methode \texttt{inverse\_kinematics} unterstützt verschiedene
+Modi, beispielsweise:
+\begin{itemize}
+    \item nur Zielposition ohne Orientierungsangabe,
+    \item Zielposition mit Ausrichtung entlang einer bestimmten Achse,
+    \item vollständige Orientierung anhand einer Rotationsmatrix.
+\end{itemize}
+
+Für die Inverse Kinematik wird eine Residuenfunktion aufgestellt, die einen
+Fehlervektor zurückgibt (bestehend aus Abweichungen in Position und/oder
+Orientierung im Vergleich zur Vorwärtskinematik). Diese wird an
+\texttt{scipy.optimize.least\_squares} übergeben, das mittels des
+Trust-Region-Verfahrens iterativ Gelenkwinkel bestimmt, welche die Residuen
+minimieren. Dabei wird die Jacobi-Matrix der Residuenfunktion mithilfe der
+Finite-Differenzen-Methode approximiert, um die Optimierung effizient
+durchzuführen.\cite{scikit-learn}
+
+IKPy erlaubt es zudem, Gelenkwinkelbereiche (Joint Limits) zu berücksichtigen
+und eine maximale Anzahl von Iterationen festzulegen. Aufgrund dieser
+Eigenschaften eignet sich die Bibliothek besonders gut für Anwendungen in der
+Robotik und Automatisierung, bei denen flexible und anpassbare Lösungen zur
+Berechnung inverser Kinematik benötigt werden.\cite{IKPy}
+
+\chapter{Implementierung}\label{cha:implementation}
+Im Paket \texttt{object\_grabber\_pkg} sind die Nodes zur Realisierung einer
+Greifoperation implementiert. Dafür wird mithilfe der Node
+\texttt{object\_detection\_node} die Subroutine zur Objekterkennung
+bereitgestellt, \texttt{object\_grabber\_node} implementiert die Greifoperation
+und die Navigation erfolgt mithilfe des Nav2 Pakets (siehe \autoref{sec:nav2}).
+Koordiniert wird der gesamte Ablauf durch die Node
+\texttt{object\_planner\_node}. Diese Node stellt die Action
+\texttt{object\_grabber/execute} bereit, die sequentiell die Subroutinen für
+die Navigation, Objekterkennung und Greifoperation aufruft.
+
+\section{Das ROS2-Paket \texttt{object\_grabber\_pkg}}
+
+\subsection{control\_msgs.py}\label{sec:control_msgs}
+Die Datei \texttt{control\_msgs.py} umfasst Funktionen zur Generierung von
+Steuerungskommandos für den Roboter. Diese Kommandos werden über das Topic
+\texttt{/joint\_pose\_cmd} als Nachrichten des Typs
+\texttt{std\_msgs/msg/Float64MultiArray} veröffentlicht. Die Werte geben
+Zielpositionen für die einzelnen Gelenke des Roboters vor und ermöglichen somit
+die Definition neuer Konfigurationen. Die Methoden generieren Kommandos, die
+speziell auf das Werkzeug \texttt{eoa\_wrist\_dw3\_tool\_sg3} zugeschnitten
+sind und nur mit diesem funktionieren.
+
+Die Datei enthält folgende zentrale Funktionen:
+
+\begin{itemize}
+    \item \texttt{current\_pose\_cmd(joint\_status: dict) -> list[float]}:
+          Wandelt aus den aktuellen Gelenkpositionen eine Liste mit Sollwerten um. Die Translation und Rotation der Basis werden dabei auf 0 gesetzt. Die Funktion dient als Ausgangspunkt für die Erstellung neuer Steuerungskommandos.
+    \item \texttt{get\_init\_position(joint\_status: dict) -> list[float]}:
+          Berechnet die initiale Gelenkkonfiguration der inversen Kinematik auf Basis des aktuellen Status. Hierbei werden die Gelenkwerte innerhalb der zulässigen Grenzen (\texttt{bounds}) des kinematischen Modells beschränkt.
+    \item \texttt{open\_gripper(joint\_status: dict) -> list[Float64MultiArray]} Erzeugt einen Steuerungsbefehl, der den Greifer vollständig öffnet.
+    \item \texttt{close\_gripper(joint\_status: dict) -> list[Float64MultiArray]} Erstellt eine Sequenz an Befehlen, bestehend aus:
+          \begin{enumerate}
+              \item Den Greifer so weit schließen, dass ein Objekt der Größe einer Flasche erfasst
+                    werden kann.
+              \item Anheben des Arms um \SI{5}{cm}.
+              \item Einfahren des kompletten Arms.
+          \end{enumerate}
+    \item \texttt{move\_robot\_to\_qpos(target\_qpos: list[float], joint\_status: dict) -> \\ list[Float64MultiArray]} Erzeugt eine Sequenz von Befehlen, die den Roboter von seiner aktuellen Pose in eine Zielkonfiguration \texttt{target\_qpos} (z. B. aus inverser Kinematik) überführen. Die Sequenz umfasst:
+          \begin{enumerate}
+              \item Ausgehend von der aktuellen Pose, Fahren des Armes auf die entsprechende Höhe
+                    des Zielobjekts.
+              \item Ausrichten der Orientierung des Greifers auf die Zielposition.
+              \item Translation der Basis.
+              \item Ausfahren des Armes, die Translation der Basis wird wieder auf 0 gesetzt.
+          \end{enumerate}
+    \item \texttt{generate\_scan\_positions(head\_tilt: float, steps: int, joint\_status: dict, \\ joint\_limits: dict) -> list[Float64MultiArray]} Erstellt eine Abfolge von Steuerungskommandos, die eine Reihe von Positionen für die Kopfkamera definieren. Dafür wird ausgehend von der aktuellen Pose des Roboters das Schwenk-Gelenk der Kamera in einem Bereich zwischen den Gelenkgrenzen in \texttt{steps} Schritten angesteuert.
+    \item \texttt{stow\_position(joint\_status: dict) -> list[Float64MultiArray]:} Bringt den Roboter in eine kompakte Parkposition. Dabei werden Arm, Kopf und Greifer so ausgerichtet, dass sie dicht am Körper anliegen.
+    \item \texttt{rotate\_by(angle: float, joint\_status) -> Float64MultiArray} Erzeugt einen Steuerungsbefehl, der die Basis des Roboters um einen angegebenen \texttt{angle} (in Radiant) dreht.
+\end{itemize}
+
+\subsection{Node: object\_detection\_node}\label{sec:object_detection_node}
+Die Aufgabe der Node \texttt{object\_detector} ist es, den Action-Server
+\texttt{object\_grabber/scan} vom Typ
+\texttt{object\_grabber/action/\allowbreak Scan} bereitzustellen. Ein Aufruf
+der Action initiiert einen Scan-Vorgang, bei dem die Kamera mehrere Positionen
+ansteuert, um die Umgebung zu erfassen und mögliche Objekte zu erkennen. Die
+erkannten Objekte werden als Resultat in einer PointCloud2 zurückgegeben, die
+die Positionen der Objekte im Raum repräsentiert.
+\begin{table}
+    \begin{longtable}{p{0.35\linewidth} p{0.6\linewidth}}
+        \toprule
+        \textbf{Parameter}                                            & \textbf{Beschreibung}                                                                                                                                                                 \\
+        \midrule
+        \texttt{num\_pos} (int, Standard: \texttt{120})                & Anzahl der Positionen, die die Kamera während des Scan-Vorgangs ansteuert.                                                                                                            \\
+
+        \texttt{camera} (string, Standard: \texttt{d435})             & Auswahl der Kamera \texttt{d435} (Head-Kamera) oder \texttt{d405} (Gripper-Kamera). Entsprechend werden Topic- und Frame-Namen gesetzt.
+        \\
+
+        \texttt{visualize} (bool, Standard: \texttt{True})            & Falls gesetzt, werden annotierte RGB-Bilder (Bounding-Boxen, Masken, Mittelpunkte) auf \texttt{/object\_detection/image\_annotated} publiziert.
+        \\
+
+        \texttt{scale\_percentage} (int 0–100, Standard: \texttt{50}) & Skalierungsfaktor für die veröffentlichte Visualisierung (Downscaling vor Publish).                                                                                                   \\
+
+        \texttt{manual\_control} (bool, Standard: \texttt{False})     & Falls \texttt{True}, erfolgt keine automatische Ansteuerung von bestimmten Positionen; eine Positionsbestimmung wird trotzdem vorgenommen (ermöglicht somit eine manuelle Steuerung). \\
+        \bottomrule
+    \end{longtable}
+\end{table}
+
+Zur Visualisierung der erkannten Objekte in RVIZ published die Node die Daten
+auf folgenden Topics:
+
+\begin{table}[h!]
+    \centering
+    \begin{tabular}{p{0.45\linewidth} p{0.5\linewidth}}
+        \toprule
+        \textbf{Topic}                          & \textbf{Beschreibung}                         \\
+        \midrule
+        \texttt{/object\_detection/image\_annotated}
+        (\texttt{sensor\_msgs/msg/Image})       &
+        RGB-Bild mit eingezeichneten Erkennungen (nur aktiv bei \texttt{Visualisierung = true}) \\
+
+        \texttt{/object\_detection/object\_cloud}
+        (\texttt{sensor\_msgs/msg/PointCloud2}) &
+        Punkte aller erkannten Objekte eines Scanvorgangs                                       \\
+
+        \texttt{/object\_grabber/object\_cloud\_clustered}
+        (\texttt{sensor\_msgs/msg/PointCloud2}) &
+        Mittelwerte aller zu einem Objekt gehörenden Punkte                                     \\
+        \bottomrule
+    \end{tabular}
+
+\end{table}
+
+Beim Aufruf der Action wird die Funktion \texttt{execute\_callback} aufgerufen.
+Diese führt folgende Schritte aus:
+\begin{enumerate}
+    \item Aufruf von Service-Calls für den Wechsel der \texttt{strech\_driver\_node} in
+          den \texttt{position} Modus und Aktivierung der Steuerung über das Topic
+          \texttt{/joint\_pose\_cmd}
+    \item Aufruf des Services \texttt{/get\_joint\_states} um die Limits der Gelenke des
+          Roboters zu erhalten. Für das Schwenk-Gelenk der D435if (\texttt{head\_pan})
+          werden zwischen den Grenzen \texttt{num\_pos} Positionen linear interpoliert.
+    \item Schwenken der Kamera von Positionen (zwischen den Grenzen), währenddessen wird
+          an jeder Position die RGB- und Tiefenbildern dreimal erfasst und mit der
+          Methode \texttt{detect\_objects} mögliche Objekte erkannt und deren Positionen
+          bestimmt.
+    \item Clustern der Punkte mit der Methode \texttt{cluster\_points}, um Objektgruppen
+          zu identifizieren und deren Mittelwertpositionen zu bestimmen
+\end{enumerate}
+Als Resultat gibt die Action eine PointCloud2 der erkannten Objekte zurück.
+
+Die Methode \texttt{detect\_objects} verarbeitet je ein RGB- und einen Tiefenframe (als
+NumPy-Arrays) zusammen mit ihren intrinsischen Parametern. Das RGB stammt vom
+topic \texttt{/camera/\allowbreak color/image\_raw} und das Tiefenbild von
+\texttt{/camera/aligned\_depth\_to\_color/image\_raw}. Das RGB- und Tiefenbild
+sind zueinander ausgerichtet. Die Methode führt folgende Schritte aus:
+
+\begin{enumerate}
+    \item Ausführung des \texttt{YOLOv11n-seg} Modells auf dem RGB-Bild, um Bounding
+          Boxes, Klassen, Konfidenzwerte und Segmentierungsmasken zu erhalten.
+    \item Filtern der erkannten Objekte nach akzeptierten Klassen (aktuell:
+          \texttt{bottle}) und nach Konfidenzwert ($>= 0.4$).
+    \item Für jedes gefilterte Objekt wird die Tiefenkarte auf die Bounding Box
+          zugeschnitten, darauf die Segmentierungsmaske angewendet, ungültige Tiefenwerte
+          (0, NaN) entfernt und eine Schätzung der Objekttiefe durch Medianbildung der
+          gültigen Tiefenwerte durchgeführt. Der resultierende Tiefenwert $Z$ wird mit
+          dem Faktor \texttt{depth\_scale} (Standard: 0.001) in Meter skaliert.
+    \item Umrechnung der Pixelkoordinaten $u$, $v$ und der Tiefeninformationen $Z$ in
+          3D-Koordinaten unter Verwendung der Kameraintrinsischen Parameter $f_x$, $f_y$,
+          $c_x$, $c_y$ und den Formeln $X = (u - c_x) * Z / f_x$, $Y = (v - c_y) * Z /
+              f_y$ (siehe \ref{eq:pinhole_reconstruction}) aus dem Pinhole Kameramodell im
+          Kameraframe.
+    \item Transformation der 3D-Koordinaten im Kameraframe in das Weltframe
+          (\texttt{map}) mithilfe der TF-Transformation.
+    \item (Optional bei \texttt{visualize=True}): Visualisierung der erkannten Objekte
+          durch Einzeichnen  von Bounding Boxes, Mittelpunkten und Masken auf das RGB-Bild, Skalierung auf \texttt{scale\_percentage} und Publikation auf dem Topic \texttt{/object\_detection/image\_annotated}.
+\end{enumerate}
+
+Als Ergebnis liefert \texttt{detect\_objects} eine Liste von
+\texttt{geometry\_msgs/msg/PointStamped} im Weltkoordinatensystem.
+
+Clustering \texttt{cluster\_points}: Alle detektierten 3D-Punkte werden
+mithilfe von \texttt{DBSCAN} (Parameter: $\epsilon = 0.05$, $min\_samples =
+10$) geclustert. Für jedes identifizierte Cluster wird der arithmetische
+Mittelwert der Punkte berechnet, um die repräsentative Position des Objekts zu
+bestimmen. Die Mittelwertpositionen werden in eine
+\texttt{sensor\_msgs/msg/PointCloud2}-Nachricht umgewandelt und auf dem Topic
+\texttt{/object\_grabber/object\_cloud\_clustered} publiziert. Die Nachricht
+wird außerdem als Resultat der Action zurückgegeben. Wird kein Cluster gefunden
+wird ein Warnlog geschrieben und kein Ergebnis zurückgegeben.
+
+Zu beachten ist, dass der Node so implementiert wurde, dass die Methode
+\texttt{detect\_objects} und die Callback-Funktionen der RGB-, Depth- und
+CameraInfo-Subscriber nicht parallel ausgeführt werden können. Dies wird durch
+den Einsatz von einem Mutex gewährleistet.
+
+Die empfangenen \texttt{Image}-Nachrichten werden in den Callbacks mithilfe von
+\texttt{CvBridge} in \texttt{numpy}-Arrays umgewandelt. Anschließend werden das
+RGB- und das Tiefenbild um 90° gedreht, da die Kamera im Roboterkopf um 90°
+geneigt montiert ist.
+
+Das vortrainierte \texttt{YOLOv11n-seg} Modell wird beim Start der Node geladen
+und mit einer Dummy-Vorhersage „aufgewärmt“, um Latenz beim ersten echten
+Aufruf zu vermeiden.
+
+Die Node verwendet mehrere \texttt{ReentrantCallbackGroup}s, um Callbacks und andere Operationen parallel ausführen zu können. Die Node wird
+als \texttt{MultiThreadedExecutor} ausgeführt.
+
+\subsection{Node: object\_grabber\_node}\label{sec:object_grabber_node}
+Die Node \texttt{object\_grabber\_node} implementiert einen Action-Server für
+die Action\\ \texttt{object\_grabber/\allowbreak grab\_object} vom Typ
+\texttt{object\_grabber/action/\allowbreak GoalPoint} bereit. Ein Aufruf der
+Action initiiert eine Greifoperation, bei der der Greifarm zu einer
+vorgegebenen Zielposition bewegt wird, um ein Objekt zu erfassen, anzuheben und
+zu sichern.
+
+Beim Start der Node werden die URDF-Beschreibungen des Roboters über das Topic \\
+\texttt{/robot\_description} geladen, das Topic wird selber im Launchfile
+\texttt{stretch\_driver.launch.py} durch das Laden des Parameters
+\texttt{robot\_description} erzeugt. Im Rahmen des Callbacks wird die URDF-Datei
+modifiziert, indem ein prismatisches Gelenk (\texttt{joint\_base\_translation})
+sowie ein zugehöriger Link (\texttt{link\_base\_translation}) eingefügt werden.
+Dadurch wird die translatorische Bewegung der Basis entlang der x-Achse als
+Gelenkbewegung modelliert. Die angepasste URDF-Datei wird in
+\texttt{/tmp/modified\_robot.urdf} zwischengespeichert.
+
+Der Aufruf der Action löst die Methode \texttt{execute\_action} aus, welche die
+Greiflogik in \texttt{grab\_object} aufruft.
+
+Die Methode \texttt{grab\_object} erhält als Eingabe die Zielposition in der
+Form \texttt{geometry\_msgs/msg/\allowbreak PointStamped}. Der Ablauf umfasst
+folgende Verarbeitungsschritte:
+\begin{enumerate}
+    \item Die Zielposition wird in das Basisframe (\texttt{base\_link}) transformiert, um
+          die Koordinaten relativ zum Roboter zu erhalten.
+    \item Konstruktion einer kinematischen Kette (\texttt{Chain}) auf Grundlage der
+          modifizierten URDF-Datei und der vordefinierten Kette zwischen dem Basisframe
+          (\texttt{base\_link}) und dem Endeffektorframe (\texttt{link\_grasp\_center}).
+    \item Die Zielposition wird um eine durch den Parameter \texttt{added\_distance}
+          (Standard: \SI{0.00}{m}) in der xy-Ebene weg vom Objekt verschoben, da die
+          Tiefenbestimung der Kamera nur eine Position auf der Objektoberfläche liefert.
+          \begin{align}
+              x_{neu} & = x_{alt} - added\_distance * \frac{x}{\sqrt{x^2 + y^2}} \\
+              y_{neu} & = y_{alt} - added\_distance * \frac{y}{\sqrt{x^2 + y^2}}
+          \end{align}
+          Die neue Zielposition ist $P_{neu} = (x_{neu}, y_{neu}, z_{alt})$
+    \item Der Greifwinkel wird durch Projektion des Vektors von der Basis zur
+          Zielposition in die xy-Ebene bestimmt und der Winkel $\theta$ berechnet.
+          \begin{equation}
+              \theta = atan2(y_{neu}, x_{neu})
+          \end{equation}
+          Die Orientierung des Endeffektors beim Greifvorgang wird mit der Rotation um die z-Achse mit dem Winkel $\theta$ definiert und als Rotationsmatrix dargestellt.
+    \item Es werden zwei Inverse-Kinematik-Berechnungen durchgeführt: Zunächst mit einer
+          neutralen Orientierung, anschließend mit der vollständigen Zielorientierung.
+          Die erste Lösung dient dabei als Startwert für die zweite Berechnung. Der
+          Zwischenschritt mit neutraler Orientierung wird eingeführt, um die Konvergenz
+          der IK-Lösung zu verbessern, da die vollständige Orientierung die
+          Lösungsfindung erschweren kann.
+    \item Mittels Berechnung der Vorwärtskinematik für die Lösung wird überprüft ob die
+          Zielposition mit einer Genauigkeit von \SI{1}{mm} erreicht wird. Ist dies nicht
+          der Fall wird die Methode mit \texttt{False} beendet.
+    \item Bei Erfolg wird der Greifvorgang gestartet. Dazu wechselt der
+          \texttt{stretch\_driver\_node} über den Service
+          \texttt{/switch\_to\_position\_mode} in den \texttt{position} Modus und die
+          Ansteuerung über das Topic \texttt{/joint\_pose\_cmd} wird aktiviert. Daraufhin
+          wird eine Sequenz an Bewegungs- und Greifsequenzen ausgeführt. Die ausgeführten
+          Sequenzen sind:
+          \begin{enumerate}
+              \item \texttt{stow\_position}
+              \item \texttt{open\_gripper}
+              \item \texttt{move\_robot\_to\_qpos} (mit der berechneten IK-Lösung)
+              \item \texttt{close\_gripper}
+          \end{enumerate} Diese werden
+          durch Methoden der Datei \texttt{control\_msgs.py} erstellt und liefern eine
+          Liste an Commands. Diese Listen werden nacheinander an die
+          Methode \texttt{send\_commands} übergeben, die die Kommandos auf dem Topic
+          \texttt{/joint\_pose\_cmd} veröffentlicht und jeweils auf deren Ausführung \SI{4}{s}
+          wartet.
+    \item Nach Abschluss der Sequenz werden der Streaming-Modus deaktiviert und der
+          Navigationsmodus reaktiviert. Die Methode gibt \texttt{True} zurück, wenn der
+          gesamte Ablauf erfolgreich war, andernfalls \texttt{False}.
+\end{enumerate}
+
+\subsection{Node: object\_planner\_node}\label{sec:object_planner_node}
+
+Die Node \texttt{object\_planner\_node} koordiniert den Scanvorgang, die
+Navigation sowie den Aufruf des Greifvorgangs. Sie stellt den Action-Server
+\texttt{object\_grabber/execute} vom Typ \\
+\texttt{object\_grabber/action/Trigger} bereit. Ein Aufruf der Action initiiert
+einen vollständigen Ablauf, bei dem die Umgebung gescannt, ein Objekt
+ausgewählt, zu diesem navigiert und der Greifvorgang ausgeführt wird. Hierfür
+nutzt die Node zum Ausführen eines Scanvorgangs die Action
+\texttt{object\_grabber/scan} sowie \texttt{navigate\_to\_pose} des Nav2-Stacks
+für die darauffolgende Navigation. Der eigentliche Greifvorgang wird dann über
+die Action \texttt{object\_grabber/grab\_object} aufgerufen.
+
+Der Ablauf gliedert sich in folgende Schritte:
+\begin{enumerate}
+    \item Aufruf der Action \texttt{object\_grabber/scan}, um eine Punktwolke der
+          erkannten Objekte zu erzeugen.
+    \item Umwandlung der Punktwolke in eine Liste von $(x, y, z)$-Tupeln und Sortierung
+          der Liste nach der Distanz zum Roboter (in der $xy$-Ebene).
+    \item Auswahl des nächstgelegenen Objekts aus der sortierten Liste. Erstellung einer
+          Zielpose (\texttt{PoseStamped}) für die Navigation mit einer neutralen
+          Orientierung und Aufruf der Action \texttt{navigate\_to\_pose}. Schlägt die
+          Navigation fehl, wird versucht das nächstgelegene verbleibende Objekt
+          anzusteuern. Kann zu keinem Objekt erfolgreich navigiert werden, wird die
+          Action abgebrochen.
+
+    \item\label{item:angle_calculation} Nach erfolgreicher
+          Navigation wird der Winkel zwischen der Orientierung des Roboters
+          $\theta_{Roboter}$ und der Richtung zum Objekt $\theta_{Objekt}$ berechnet.
+          \begin{align}
+              \theta_{objekt} & = atan2(y_{objekt} - y_{roboter}, x_{objekt} - x_{roboter}) \\
+              \Delta \theta   & = \theta_{objekt} - \theta_{roboter} + \frac{\pi}{2}
+          \end{align}
+          Der zusätzliche Term $\frac{\pi}{2}$ wird benötigt, da der Greifarm um $90^\circ$ versetzt zur Orientierung des Roboters montiert ist. Anschließend wird $ \Delta \theta$ auf den Bereich $[-\pi, \pi]$ normiert. Nach Umschalten des \texttt{stretch\_driver} in den \texttt{position}-Modus und Aktivierung der Steuerung, wird eine Zielpose mithilfe der Methode \texttt{rotate\_by()} aus \texttt{control\_msgs.py} generiert. Diese wird auf das Topic \texttt{/joint\_pose\_cmd} veröffentlicht, um den Roboter die Drehung um den Winkel $\Delta \theta$ zu kommmandieren.
+    \item Nach der Drehung wird die Action \texttt{object\_grabber/scan} erneut
+          aufgerufen, um die Objektpunktwolke zu aktualisieren. Diese Wolke wird in eine
+          Liste von $(x, y, z)$-Tupeln umgewandelt und nach der Distanz zum letztendlich
+          navigierten Zielpunkt sortiert.
+    \item Auswahl des nächstgelegenen Objekts aus der neuen Liste und erneute Ausrichtung
+          des Roboters gemäß Schritt~\ref{item:angle_calculation}.
+    \item Erstellung einer Zielposition (\texttt{PointStamped}) für den Greifvorgang und
+          Aufruf der Action \texttt{object\_grabber/grab\_object}.
+\end{enumerate}
+
+Die gesamte Sequenz wird durch die Methode \texttt{execute\_action} gestartet,
+die als Callback für den Action-Server \texttt{object\_grabber/execute} dient.
+Innerhalb der Methode werden die einzelnen Subroutinen in Form von Actions aufgerufen.
+
+\subsection{launch file: object\_grabbing\_launch.py}
+Das Launchfile \texttt{object\_grabbing\_launch.py} dient zum Starten und
+Konfigurieren aller erforderlichen Nodes und Launchfiles für die
+Greifoperation. Es startet die Launchfiles:
+\begin{itemize}
+    \item \texttt{stretch\_driver.launch.py}: Startet die grundlegenden Nodes für den
+          Betrieb des Roboters (\ref{sec:launch_stretch_driver})
+    \item \texttt{d435i\_basic.launch.py}: Startet die Intel RealSense D435if Kamera (\ref{sec:launch_d435i})
+    \item \texttt{rplidar.launch.py}: Startet den LIDAR-Sensor (\ref{sec:launch_rplidar})
+\end{itemize}
+
+Die Konfiguration der in \autoref{sec:nav2} beschriebenen Nav2-Nodes ist in der
+Parameterdatei \texttt{config/nav2\_params.yaml} des Pakets
+\texttt{object\_grabber\_pkg} hinterlegt. Bei dieser Datei handelt es sich um
+eine modifizierte Version der \texttt{nav2\_params.yaml} aus dem Paket
+\texttt{stretch\_ros2}. Diese Parameter werden beim Start der Nodes geladen.
+Alternativ dazu kann über den globalen Parameter \texttt{params\_file} ein
+benutzerdefinierter Pfad zu einer Konfigurationsdatei angegeben werden.
+
+\begin{itemize}
+    \item \texttt{map\_server}: Lädt die in \texttt{\textasciitilde/stretch\_user/maps/map.yaml} liegende Karte. Alternativ kann ein anderer Pfad  über den Parameter \texttt{map} angegeben werden. (\ref{sec:nav2_map_server})
+    \item \texttt{amcl}: Adaptive Monte Carlo Localization für die Pose-Schätzung. (\ref{sec:nav2_amcl})
+    \item \texttt{lifecycle\_manager\_localization}: Lifecycle-Manager für die Lokalisierungs-Komponenten. (\ref{sec:nav2_lifecycle_manager})
+    \item \texttt{keepout\_map\_server}: Lädt die in \texttt{\textasciitilde/stretch\_user/maps/keepout\_map.yaml} liegende Karte. Alternativ kann ein anderer Pfad über den Parameter \texttt{keepout\_map} angegeben werden. (\ref{sec:nav2_map_server})
+    \item \texttt{costmap\_filter\_info\_server}: Stellt die Keepout-Map als Filter für die globale Costmap bereit. (\ref{sec:nav2_costmap_filter_info_server})
+    \item \texttt{bt\_navigator}: Behavior Tree basierter Navigator (\ref{sec:nav2_bt_navigator})
+    \item \texttt{planner\_server}: Globaler Pfadplanner (\ref{sec:nav2_planner_server}) wird mit einer Toleranz von \SI{0,7}{m} konfiguriert, sodass er auch zu Objekten fährt, die innerhalb von Keepout-Zonen stehen, aber trotzdem greifbar sind.
+    \item \texttt{controller\_server}: Lokaler Trakjektoriencontroller. Der Parameter \texttt{yaw\_tolerance} wird auf \SI{3,14}{rad} gesetzt, sodass die Orientierung des Roboters für das Erreichen des Ziels nicht beachtet wird. Das \texttt{/cmd\_vel} Topic auf das \texttt{stretch/cmd\_vel} Topic weitergeleitet. (\ref{sec:nav2_controller_server})
+    \item \texttt{Behavior\_server}: Bündelt Verhaltens-Services für Navigation und Recovery. (\ref{sec:nav2_behavior_server})
+    \item \texttt{lifecycle\_manager\_navigation}: Lifecycle-Manager für die Navigations-Komponenten. (\ref{sec:nav2_lifecycle_manager})
+    \item \texttt{object\_detector\_node}: Objekterkennungs-Node. Wird Im Default-Setup gestartet. (\ref{sec:object_detector_node})
+    \item \texttt{object\_grabber\_node}: Steuerungs- und Ausführungs-Node für den Greifvorgang. Wird Im Default-Setup gestartet. (\ref{sec:object_grabber_node})
+    \item \texttt{object\_planner\_node}: Planungs-Node für Greif- und Annäherungsmanöver Wird Im Default-Setup gestartet. (\ref{sec:object_planner_node})
+\end{itemize}
+
+\chapter{Evaluation}\label{cha:evaluation}
+In diesem Kapitel wird die implementierte Greiffunktionalität anhand einfacher
+Testszenarien überprüft. Im Vordergrund steht die Frage, ob der Roboter in der
+Lage ist, ein erfasstes Objekt zuverlässig zu lokalisieren, zu erreichen und zu
+greifen. Eine detaillierte Analyse der Objekterkennung oder der zugrunde
+liegenden KI-Modelle wird nicht vorgenommen.
+
+\section{Testumgebung}
+Die Tests werden im Übungsraum 1 des Informatikgebäudes der Universität
+Würzburg durchgeführt. Die Umgebung ist mit Tischen, Stühlen und weiteren
+Möbeln möbliert, mit des im Abschnitt \ref{sec:slam_toolbox} beschriebenen
+SLAM-Systems wurde eine Karte der Umgebung erstellt. In GIMP wurde aus der
+Karte eine Keepout-Map erstellt, die Bereiche mit Tischen und Möbeln als
+unzugängliche Zonen definiert (Siehe Abbildung \ref{fig:maps}).
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.31\textwidth]{Img/map.png}
+    \includegraphics[width=0.31\textwidth]{Img/keepout_map.png}
+    \caption{Karte (links) und Keepout-Map (rechts) des Übungsraums 1, Schwarze Bereiche in der Keepout-Map stellen unzugängliche Zonen dar.}\label{fig:maps}
+\end{figure}
+
+\section{Versuche}
+Beim Start der Versuche sind folgende Rahmenbedingungen gegeben:
+\begin{description}
+    \item [Testobjekt:] Eine handelsübliche Kunststoffflasche (Füllmenge \SI{1,0}{l}), die
+          zu einem Viertel mit Wasser gefüllt ist. Es befindet sich keine weitere Flasche
+          in der Umgebung.
+    \item [Roboter:] Start in einer Pose mit Sicht auf das Testobjekt.
+    \item [Systemkonfiguration:] Hardware- und Softwarekonfiguration wie im Kapitel
+          Roboterplattform (Siehe~\ref{cha:robot_platform}) und
+          Implementierung (Siehe~\ref{cha:implementation}) beschrieben.
+    \item [Launchdatei:] Start von \texttt{object\_grabbing\_launch.py}, um alle
+          erforderlichen Nodes und Launchfiles zu starten.
+    \item [Funktionsprüfung:] Überprüfung der Funktionalität der Kamera auf offensichtliche
+          Fehler, des LIDAR-Sensors und der Navigation.
+    \item [Kartenprüfung:] Sicherstellung, dass die Umgebungskarte geladen ist und sich der Roboter stabil
+          lokalisiert. Dazu wird der Roboter so lange bewegt, bis die Pose-Schätzung konsistent ist und die LIDAR-Daten mit den Konturen der Umgebungskarte übereinstimmen.
+\end{description}
+
+\subsection{Versuch 1: Lokalisierung aus verschiedenen Posen}\label{sec:versuch1}
+Von zehn unterschiedlichen Posen im Raum wird die Action
+\texttt{object\_grabber/scan} jeweils 2-mal aufgerufen, um die Objekterkennung
+zu testen. Die Positionen sind so gewählt, dass der Tisch mit der Flasche aus
+unterschiedlichen Winkeln und Entfernungen sichtbar ist.
+
+\subsubsection{Ergebnisse}
+\begin{table}[H]
+    \centering
+    \begin{tabular}{|c|c|c|c|}
+        \hline
+        \textbf{Pose} &
+        \makecell{\textbf{Roboterpose}                                                                                                     \\$(x, y, \theta)$ [m, m, rad]} &
+        \makecell{\textbf{Objektposition 1:}                                                                                               \\$(x, y, z)$ [m, m, m]} &
+        \makecell{\textbf{Objektposition 2:}                                                                                               \\$(x, y, z)$ [m, m, m]} \\
+        \hline
+        Pose 1        & $(-5,518;\; \phantom{-}0,563;\; \phantom{-}0,369)$ & $(-4,938;\; -1,019;\; 0,902)$ & $(-4,938;\; -1,019;\; 0,902)$ \\
+        Pose 2        & $(-8,038;\; \phantom{-}0,790;\; \phantom{-}0,547)$ & $-$                           & $-$                           \\
+        Pose 3        & $(-7,107;\; -0,212;\; -1,049)$                     & $(-4,939;\; -1,006;\; 0,833)$ & $-$                           \\
+        Pose 4        & $(-5,438;\; -0,797;\; -0,380)$                     & $(-4,935;\; -0,924;\; 0,849)$ & $(-4,935;\; -0,924;\; 0,849)$ \\
+        Pose 5        & $(-4,234;\; -2,529;\; \phantom{-}2,440)$           & $(-4,906;\; -1,090;\; 0,851)$ & $(-4,904;\; -1,092;\; 0,851)$ \\
+        Pose 6        & $(-1,941;\; -2,704;\; \phantom{-}3,071)$           & $(-4,781;\; -1,119;\; 0,858)$ & $(-4,785;\; -1,124;\; 0,858)$ \\
+        Pose 7        & $(-5,505;\; \phantom{-}2,643;\; -0,112)$           & $(-5,095;\; -1,225;\; 0,922)$ & $(-5,095;\; -1,227;\; 0,924)$ \\
+        Pose 8        & $(-0,782;\; -2,900;\; -2,044)$                     & $(-4,746;\; -1,052;\; 1,016)$ & $(-4,739;\; -1,063;\; 1,016)$ \\
+        Pose 9        & $(-0,040;\; \phantom{-}0,008;\; -1,623)$           & $-$                           & $-$                           \\
+        Pose 10       & $(-4,159;\; \phantom{-}0,257;\; -1,274)$           & $(-4,820;\; -0,994;\; 0,852)$ & $(-4,814;\; -0,989;\; 0,853)$ \\
+        \hline
+    \end{tabular}
+    \caption{Ergebnisse des Versuchs 1: Lokalisierung des Testobjektes aus den verschiedenen Roboterposen}
+    \label{tab:detection_pose}
+\end{table}
+\begin{table}[H]
+    \centering
+    \begin{tabular}{|c|c|c|c|c|c|c|c|c|c|c|}
+        \hline
+        \textbf{Versuch} & Pose1 & Pose2 & Pose3 & Pose4 & Pose5 & Pose6 & Pose7 & Pose8 & Pose9 & Pose10 \\
+        \hline
+        1                & $39$  & $4$   & $14$  & $60$  & $29$  & $34$  & $28$  & $24$  & $1$   & $47$   \\
+        2                & $42$  & $3$   & $9$   & $60$  & $34$  & $35$  & $28$  & $27$  & $0$   & $43$   \\
+        \hline
+    \end{tabular}
+    \caption{Ergebnisse des Versuchs 1: Anzahl der erkannten Objekte pro Pose}
+    \label{tab:detection_anzahl}
+\end{table}
+\begin{figure}
+    \centering
+    \includegraphics[width=1.1\textwidth]{Img/Plot_Local.png}
+    \caption{Plot der ermittelten Objektpositionen in der Kartenansicht: Links mit Darstellung der Roboterposen, rechts vergrößerter Ausschnitt der Lokalisierungen}
+    \label{fig:versuch1_aufbau}
+\end{figure}
+
+\subsubsection{Diskussion der Ergebnisse}
+Die durchgeführten Tests zeigen, dass die Lokalisierung des Testobjektes im
+Großteil der untersuchten Posen zu einem erfolgreichen Ergebnis führt. In 16
+von 20 Versuchen wurde die Flasche erkannt und deren Position konnte bestimmt
+werden. Die ermittelten Objektpositionen haben einen maximalen Abstand von
+\SI{40}{cm}. Mit zunehmender Entfernung des Roboters von der Flasche nahm die
+Abweichung vom Mittelwert der übrigen Messungen zu. Dies ist auf die zunehmende
+Ungenauigkeit der Tiefenmessung der Kamera bei größeren Entfernungen
+zurückzuführen. In zwei Posen (Pose 2 und Pose 9) wurde die Flasche in beiden
+Versuchen nicht erkannt. Bei Pose 2 befand sich im Hintergrund ein Fenster mit
+Tageslicht, was die Erkennung zusätzlich erschwert haben könnte. Dies deutet
+auf eine Abhängigkeit der Erkennung von der Entfernung sowohl als auch von den
+Beleuchtungsbedingungen hin. Derartige Erkennungsausfälle sind kritisch, da sie
+in der Gesamtkonfiguration zu einem Abbruch der Sequenz führen. Desweiteren ist
+ein Zusammenhang zwischen der Entfernung des Roboters zum Objekt und der Anzahl
+der erkannten Objekte zu erkennen. In Posen mit geringem Abstand (z.B. Pose 1,
+Pose 4, Pose 10), wurden deutlich mehr Objekte erkannt (über 40), während bei
+weiter entfernten Posen (z.B. Pose 2, Pose 3, Pose 9) die Anzahl der erkannten
+Objekte drastisch abnahm (unter 10). Die geringere Anzahl begründeter
+Detektionen könnte darauf zurückzuführen sein, dass die Objekterkennung mit
+zunehmender Entfernung abnimmt oder dass aus dem Sichtwinkel weniger Frames mit
+dem Objekt erfasst werden. Die Auswertung der Punktwolken zeigt zudem, dass die
+Streuung der erkannten Punkte vor allem in der Tiefe auftritt (Siehe
+\autoref{fig:Streuung}). Dies lässt vermuten, dass die Genauigkeit der
+Tiefenbestimmung des Systems mit zunehmender Entfernung stärker abnimmt als die
+Lokalisierung des Objektes im Bild.
+
+Darüber hinaus beeinflusst die Genauigkeit der Roboterlokalisierung direkt die
+Genauigkeit der Objektlokalisierung. Fehler in der Bestimmung der Roboterpose
+führen zu Ungenauigkeiten bei der Transformation der Objektpositionen vom
+Kameraframe ins Weltkoordinatensystem. Für den praktischen Einsatz für einen
+Greifvorgang bedeutet dies, dass eine Lokalisierung aus mehreren Metern
+Entfernung grundsätzlich möglich ist, aber die Genauigkeit und Zuverlässigkeit
+abnimmt. Die ermittelte Position reicht lediglich zur Navigation zum Objekt
+aus. Für einen erfolgreichen Greifvorgang hingegen ist eine präzisere
+Lokalisierung aus kürzerer Distanz erforderlich.
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.4\textwidth]{Img/Streuung_Kurz.png}
+    \includegraphics[width=0.4\textwidth]{Img/Streuung_Weit.png}
+    \caption{Punktwolke der einzelnen erkannten Objekte (gelb) mit ihren Mittelwerten (blau): Pose 10 (links) und Pose 1 (rechts)}
+    \label{fig:Streuung}
+\end{figure}
+
+\subsection{Versuch 2: Greifvorgang eines Objekts auf dem Tisch}
+Der Roboter wird an der selben Stelle positioniert, etwa \SI{0,10}{m} von der
+Tischkante entfernt. Von dieser Position aus wird die Action
+\texttt{object\_grabber/grab} aufgerufen, mit einem vorher erfolgreichen
+Scanvorgang. Anschließend fährt der Roboter erneut an die selbe Stelle und der
+Greifvorgang wird ein zweites Mal mit dem vorherigen Scan-Ergebnis
+durchgeführt. Die Flasche wird an vier unterschiedlichen Tiefen auf dem Tisch
+platziert (\SI{0,05}{m}, \SI{0,20}{m}, \SI{0,40}{m}, \SI{0,60}{m}) (Siehe
+\autoref{fig:versuch2_aufbau}). Der Versuch
+wird zweimal pro Tiefe durchgeführt.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.33\textwidth]{Img/Greifen.jpeg}
+    \caption{Markus am Ende eines erfolgreichen Greifversuchs, auf den Tisch sind Markierungen für die unterschiedlichen Tiefen angebracht (grün: \SI{0,20}{m}, rosa: \SI{0,40}{m}, blau: \SI{0,60}{m}).}
+    \label{fig:versuch2_aufbau}
+\end{figure}
+
+\subsubsection{Ergebnisse}
+\begin{table}[H]
+    \centering
+    \begin{tabular}{|c|c|c|c|}
+        \hline
+        \textbf{Objekttiefe} [m] &
+        \makecell{\textbf{Objektposition}                                       \\$(x, y, z) [m, m, m]$} &
+        \makecell{\textbf{Durchgang 1:}                                         \\ Erfolg } &
+        \makecell{\textbf{Durchgang 2:}                                         \\ Erfolg } \\
+        \hline
+        $0,05$                   & $ (-5,160,\; -0,990,\; 0,899)$ & Nein & Nein \\
+        $0,05$                   & $ (-5,078,\; -0,968,\; 0,844)$ & Nein & Nein \\
+        $0,20$                   & $ (-4,962,\; -1,027,\; 0,830)$ & Ja   & Nein \\
+        $0,20$                   & $ (-5,021,\; -0,973,\; 0,841)$ & Ja   & Nein \\
+        $0,40$                   & $ (-4,744,\; -1,003,\; 0,853)$ & Ja   & Ja   \\
+        $0,40$                   & $ (-4,774,\; -1,017,\; 0,859)$ & Ja   & Ja   \\
+        $0,55$                   & $ (-4,640,\; -1,028,\; 0,860)$ & Ja   & Nein \\
+        $0,55$                   & $ (-4,627,\; -1,047,\; 0,863)$ & Ja   & Nein \\
+        \hline
+    \end{tabular}
+    \caption{Ergebnisse des Versuchs 2: Objektgreifversuch aus identischer Pose, wie Scan (Durchgang 1) und einer ähnlichen Pose ohne erneuten Scan (Durchgang 2)}\label{tab:ergebnisse_pose}
+\end{table}
+
+\subsubsection{Diskussion der Ergebnisse}
+Die Ergebnisse in \autoref{tab:ergebnisse_pose} des Greifversuchs zeigen, dass
+der Roboter das Testobjekt erfolgreich greifen kann, sofern die Lokalisierung
+zuvor aus der identischen Pose durchgeführt wurde. Direkt nach der
+Lokalisierung konnte das Objekt in den 6 Versuchen für \SI{20}{cm}, \SI{40}{cm}
+und \SI{55}{cm} erfolgreich mit den Fingern gegriffen werden. Dies deutet
+darauf hin, dass die Genauigkeit der Objektlokalisierung aus der gleichen Pose
+ausreichend ist, um den Greifvorgang zuverlässig durchzuführen.
+
+Im Gegensatz dazu führten die Greifversuche nach einer erneuten Positionierung
+zu teilweise fehlerhaften Ergebnissen. Für eine Tiefe von \SI{55}{cm} schlugen
+beide Versuche fehl. Die Fehlschläge führten in Durchgang 1 und 2 zu ähnlichen
+Ergebnissen, nämlich dass der Roboter zu kurz griff. Die Durchgänge für
+\SI{40}{cm} Tiefe waren nur erfolgreich, da der Roboter zu weit griff und somit
+die Flasche auf die richtige Position schob. Bei \SI{20}{cm} Tiefe griff der
+Roboter zweimal daneben. Diese Ergebnisse legen nahe, dass für jeden
+Greifvorgang eine neue Lokalisierung aus der aktuellen Pose des Roboters
+durchgeführt werden muss, um eine ausreichende Genauigkeit der Objektposition
+zu gewährleisten. Danach darf der Roboter nicht weiter bewegt werden.
+
+Versuche, die Flasche auf einer Tiefe von \SI{5}{cm} zu greifen, schlugen in
+allen Fällen fehl, da entweder keine kinematische Lösung zum Greifen gefunden
+wurde oder die vordefinierten Greifbewegungen zum Ausrichten des Greifers die
+Flasche bereits verschoben oder umgestoßen haben.
+
+\subsection{Versuch 3: Vollständiger Ablauf des Greifvorgangs mit Lokalisierung, Navigation und Greifen}
+Der Roboter wird in zehn Posen aufgestellt. Pose 1-6 sind
+unterschiedlich, Pose 7-10 sind ähnlich zueinander. Von jeder Pose aus wird
+die Action \texttt{object\_grabber/execute} aufgerufen, um den vollständigen
+Ablauf bestehend aus Scan, Navigation und Greifvorgang zu testen.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.33\textwidth]{Img/Path.png}
+    \caption{Visualisierung der erfolgreichen Pfadplannung von Pose 8 in RViz2}
+    \label{fig:path}
+\end{figure}
+
+\subsubsection{Ergebnisse}
+
+\begin{table}[H]
+    \centering
+    \resizebox{\textwidth}{!}{%
+        \begin{tabularx}{\textwidth}{|c|c|c|X|}
+            \hline
+            \textbf{Pose} &
+            \makecell{\textbf{Roboterpose}                                                                                                                                                                    \\$(x, y, \theta)$ [m, m, rad]} &
+            \makecell{\textbf{Erfolg}                                                                                                                                                                         \\Ja/Nein} &
+            \textbf{Bemerkung}                                                                                                                                                                                \\
+            \hline
+            Pose 1        & $(-2,276;\; \phantom{-}0,104;\; -2,804)$ & Ja   &                                                                                                                                 \\
+            Pose 2        & $(-2,242;\; -0,175;\; \phantom{-}2,835)$ & Nein & Roboter ist auf Pfad stecken geblieben                                                                                          \\
+            Pose 3        & $(-8,711;\; -1,849;\; -3,061)$           & Ja   &                                                                                                                                 \\
+            Pose 4        & $(-2,096;\; \phantom{-}3,814;\; -0,151)$ & Nein & Es konnte kein Cluster gebildet werden                                                                                          \\
+            Pose 5        & $(-7,849;\; \phantom{-}1,116;\; -0,026)$ & Nein & Konnte kein Pfad zum Ziel gebildet werden                                                                                       \\
+            Pose 6        & $(-3,10;\; -2,650;\; -0,924)$            & Ja   &                                                                                                                                 \\
+            Pose 7        & $(-4,503;\; \phantom{-}2,363;\; -1,331)$ & Ja   &                                                                                                                                 \\
+            Pose 8        & $(-4,502;\; \phantom{-}2,346;\; -0,143)$ & Nein & Roboter ist zu nah an den Tisch navigiert, sodass ein Heben des Greifarms nicht möglich war. Vorgang musste abgebrochen werden. \\
+            Pose 9        & $(-4,473;\; \phantom{-}2,442;\; -0,099)$ & Nein & Roboter ist zu nah an den Tisch navigiert, sodass ein Heben des Greifarms nicht möglich war. Vorgang musste abgebrochen werden. \\
+            Pose 10       & $(-4,4935\; \phantom{-}2,414;\; -0,138)$ & Ja   &                                                                                                                                 \\
+            \hline
+        \end{tabularx}%
+    }
+
+    \caption{Ergebnisse des Versuchs 3: Durchführung des vollständigen Greifvorgangs aus verschiedenen Posen}
+    \label{tab:ergebnisse_poe}
+\end{table}
+
+\subsubsection{Diskussion der Ergebnisse}
+Im dritten Versuch wurde untersucht, inwieweit das Vollständige Verfahren in der
+Lage ist, ein Objekt zuverlässig zu greifen. Die Ergebnisse
+verdeutlichen, dass die Greifstrategie grundsätzlich funktionsfähig ist, jedoch
+in ihrer Zuverlässigkeit eingeschränkt bleibt. Von zehn Versuchen konnten fünf
+erfolgreich abgeschlossen werden. In diesen erfolgreichen Fällen konnte der
+Roboter das Objekt lokalisieren, sich zum Objekt navigieren und den
+Greifvorgang ausführen.
+
+Die Misserfolge lassen sich auf verschiedene Ursachen zurückführen:
+\begin{itemize}
+    \item In Pose 2 schlug die initiale Lokalisierung fehl. Wenn der Roboter nicht in der
+          Lage ist, hinreichend genaue Objekterkennungen zu liefern (siehe
+          \autoref{sec:versuch1}), schlägt die Lokalisierung fehl und es kann keine
+          Navigation stattfinden.
+    \item Aus Pose 5 konnte der Roboter keinen Pfad zum Ziel generieren, was auf eine
+          unzureichende Pfadplanung oder Hindernisse in der Umgebung hindeutet. Eine
+          andere mögliche Erklärung dafür ist, dass die anzusteuernde Flasche innerhalb
+          einer Keepout-Zone liegt, wodurch der Pfadplanungsalgorithmus Schwierigkeiten
+          hatte, eine Lösung unter den gegebenen Restriktionen zu berechnen.
+    \item In Pose 2 blieb der Roboter während der Navigation auf dem Pfad stecken. Die
+          Fehlermeldung deutet darauf hin, dass sich der Roboter zu nah an einem
+          Hindernis befand und keine gültige Trajektorie generieren konnte. Die
+          Recovery-Strategien des Nav2-Stacks konnten den Roboter nicht aus dieser
+          Situation befreien.
+    \item In Pose 8 und 9 wurde der Roboter zu nah an dem Tisch gesteuert, sodass ein
+          Heben des Greifarms zu einer Kollision mit dem Tisch geführt hätte. Der Grund
+          hierfür liegt dabei, dass der Umfang des Roboters sich mit der keepout-Zone
+          überschneidet. Dies könnte man mit einer größeren keepout-Zone oder einer
+          Anpassung der Layer der lokalen Costmap verhindern. Der Greifvorgang wurde in
+          diesen Fällen manuell abgebrochen.
+\end{itemize}
+
+Die Posen 7-10 liegen räumlich nah beieinander, wodurch der Roboter in allen
+Fällen eine ähnliche Position ansteuerte. Während dies zweimal aufgrund der
+zuvor beschriebenen Gründe scheiterte, verliefen sie in zwei weiteren Fällen
+erfolgreich, sodass insgesamt für diese Pose ein konsistentes Verhalten
+erkennbar war. Die Lokalisierung und Navigation funktionierten in diesen Fällen
+zuverlässig.
+
+Insgesamt zeigt sich, dass die Erfolgsquote wesentlich von der
+Anfahrtsposition, der Genauigkeit der initialen Lokalisierung sowie von
+variierenden Umgebungsbedingungen abhängt. Für den praktischen Einsatz bedeutet
+dies, dass eine verbesserte Recovery-Strategie, eine Anpassung der Costmaps und
+robustere Objekterkennungsmechanismen erforderlich sind.
+
+\chapter{Fazit und Ausblick}
+Die vorliegende Arbeit hat die grundsätzliche Umsetzbarkeit einer autonomen
+Greifsequenz mit integrierter Objekterkennung und Navigation auf dem Stretch 3
+Roboter gezeigt. Auf Basis eines ROS2-Programms wurden hierfür verschiedene
+Subsysteme entwickelt, die die Kombination aus Lokalisierung mithilfe der
+Stereo-Kamera, Navigation über den Nav2-Stack und Steuerung des Greifarms
+mittels inverser Kinematik zu einer funktionsfähigen Gesamtlösung führt. Die
+durchgeführten Tests verdeutlichen, dass der Roboter unter kontrollierten
+Bedingungen zuverlässig greifen kann. Gleichzeitig wurde jedoch deutlich, dass
+die Zuverlässigkeit und Genauigkeit der anderen Komponenten stark von den
+Umgebungsbedingungen, wie Lichtverhältnissen und der initialen Positionierung
+abhängt. Versagt eine Subroutine, schlägt in der Regel der gesamte Ablauf fehl.
+Die modulare Architektur ermöglicht sowohl eine Wiederverwendung als auch eine
+Weiterentwicklung der implementierten Komponenten. Das übergeordnete Ziel, eine
+autonome Greiffunktionalität zu realisieren, wurde erreicht. Dennoch besteht
+Optimierungsbedarf hinsichtlich der Zuverlässigkeit und der Robustheit des
+Gesamtsystems.
+
+Um eine höhere Zuverlässigkeit des Systems zu erlangen, sind Verbesserungen in
+den verschiedenen Subsystemen denkbar. Der Einsatz eines speziell auf die
+Zielobjekte trainierten Modells könnte sowohl die Erkennungsrate für die
+Zielobjekte steigern als auch die Erkennung weiterer Alltagsgegenstände. Zudem
+ließe sich die Bestimmung der Tiefenwerte durch Verwendung robusterer Verfahren
+anstelle der einfachen Medianbildung optimieren, um stabilere Werte zu erhalten
+und damit die Lokalisierung zu verbessern. Auch der Umgebungs-Scan bietet
+Potenzial zur Optimierung. Ein Scan der Umgebung erfolgt aktuell durch
+Drehbewegungen der Mastkamera zwischen den festen Bewegungsgrenzen. Durch eine
+Anpassung der Anzahl der Kamerapositionen, der aufgenommenen Bilder pro
+Position sowie der Wartezeiten zwischen den Bewegungen ließe sich eine bessere
+Balance zwischen Abdeckung der Umgebung, Qualität der Aufnahmen und Zeitaufwand
+erreichen. Weiteres Potenzial zur Verbesserung bietet die Ermittlung der
+Objektpositionen durch Kombination der Lokalisierungen aus den
+unterschiedlichen Bildern. Hierdurch könnten Ausreißer reduziert und
+unterschiedliche Objekte besser unterschieden werden. Der eingesetzte
+Nav2-Stack bietet eine Vielzahl an Möglichkeiten zur Optimierung. So könnten
+Parameter für die Zielerreichung gezielt eingestellt werden, um eine
+spezifische Anpassung der einzelnen Module zu ermöglichen. Für eine
+dynamischere Pfad- und Trajektorienplanung wäre zudem die Einbindung
+zusätzlicher Sensoren sinnvoll. Insbesondere die Mastkamera und die Azure
+Kinect könnten Hindernisse wie Tische oder Stühle besser erfassen als der
+LIDAR-Sensor. Langfristig wäre es sogar denkbar, die aktuell manuell erstellte
+Keepout-Map durch eine vollständig sensorbasierte Lösung zu ersetzen. Ein
+weiteres relevantes Problem betrifft die Positionierung des Roboters vor dem
+Greifvorgang. Dieser sollte nur mit ausreichendem Abstand zum Objekt anfahren,
+um die für den Greifvorgang erforderlichen Bewegungen des Greifarms ausführen
+zu können. Alternativ ließe sich der Ablauf des Greifvorgangs so anpassen, dass
+auch bei engeren Positionierungen ein erfolgreiches Greifen möglich bleibt.
+
+Ein verbessertes Gesamtsystem könnte nicht nur die Zuverlässigkeit und
+Robustheit steigern, sondern auch in weiteren Projekten eingesetzt werden.
+Denkbar wären etwa Anwendungen, bei denen Objekte in einer Umgebung automatisch
+aufgenommen und an einen definierten Ort transportiert werden. Insgesamt
+ergeben sich aus dieser Arbeit vielfältige Ansatzpunkte für weiterführende
+Forschung und Entwicklung, die die Leistungsfähigkeit des Systems nachhaltig
+verbessern und neue Einsatzmöglichkeiten erschließen können.
+
+% DON'T set \bibliographystyle here -- use the documentclass option instead
+\bibliography{papers}
+
+\closing %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\end{document}
